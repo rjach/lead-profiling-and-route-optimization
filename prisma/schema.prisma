@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+/// Product lines a business deals in.
+enum ProductCategory {
+  PACKAGING
+  CLEANING
+  PANTRY
+}
+
+enum SearchTaskStatus {
+  PENDING
+  DONE
+}
+
+/// The open window on one day, as 24-hour "HH:MM" strings.
+type DayHours {
+  opens  String
+  closes String
+}
+
+/// One open window per weekday. A null day means closed.
+type WeeklyHours {
+  mon DayHours?
+  tue DayHours?
+  wed DayHours?
+  thu DayHours?
+  fri DayHours?
+  sat DayHours?
+  sun DayHours?
+}
+
+/// A rectangle on the map, in degrees.
+type MapCell {
+  south Float
+  west  Float
+  north Float
+  east  Float
+}
+
+/// A business the sales team can visit.
+model Lead {
+  id            String            @id @default(auto()) @map("_id") @db.ObjectId
+  /// Google's ID for the business. Unique, so the same business is never added twice.
+  googlePlaceId String            @unique
+  name          String
+  categories    ProductCategory[]
+  address       String?
+  lat           Float
+  lng           Float
+  phone         String?
+  website       String?
+  mapsUrl       String?
+  rating        Float?
+  reviewCount   Int               @default(0)
+  /// Null when Google lists no hours for the business.
+  openingHours  WeeklyHours?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@map("leads")
+}
+
+/// Every place Google has returned, stored as returned. Leads are built from
+/// these records, so a place that is paid for once is never fetched again and
+/// lead fields can be rebuilt without calling Google.
+model ScrapedPlace {
+  id            String   @id @default(auto()) @map("_id") @db.ObjectId
+  googlePlaceId String   @unique
+  /// Labels of the searches that returned this place.
+  foundBy       String[]
+  raw           Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("scraped_places")
+}
+
+/// One text search over one map cell. A finished task is never run again,
+/// which is what keeps "find more leads" from repeating paid searches. When a
+/// search fills its page, the cell is split into four smaller tasks.
+model LeadSearchTask {
+  id               String           @id @default(auto()) @map("_id") @db.ObjectId
+  /// Search area, search label and cell path. Unique, so seeding twice adds nothing.
+  key              String           @unique
+  /// The office pin and radius this task belongs to.
+  areaKey          String
+  searchLabel      String
+  cell             MapCell
+  /// 0 for the starting grid, plus 1 for every split.
+  depth            Int
+  /// True when the search looks for a product line the team sells.
+  inScope          Boolean
+  centerDistanceKm Float
+  status           SearchTaskStatus @default(PENDING)
+  resultCount      Int?
+  completedAt      DateTime?
+  createdAt        DateTime         @default(now())
+
+  @@index([areaKey, status])
+  @@map("lead_search_tasks")
+}
+
+/// Single-row lock so only one lead search runs at a time.
+model LeadSearchLock {
+  id          String   @id @map("_id")
+  lockedUntil DateTime
+
+  @@map("lead_search_locks")
+}
