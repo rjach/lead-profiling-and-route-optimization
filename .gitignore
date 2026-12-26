@@ -1,17 +1,28 @@
 # Local-only material
 resources/
 plan.md
+data/
+scripts/
 
 # Environment and secrets
-.env
-.env.*
+.env*
 !.env.example
 
-# Dependencies and build output
-node_modules/
-.next/
-out/
-dist/
+# Dependencies
+/node_modules
 
-# OS and editor
+# Next.js
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
+# Python
+__pycache__/
+
+# OS, editor and logs
 .DS_Store
+*.pem
+npm-debug.log*
