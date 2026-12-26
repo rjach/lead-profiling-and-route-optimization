@@ -79,6 +79,20 @@ export async function seedRootTasks(db: PrismaClient, area: SearchArea): Promise
 }
 
 /**
+ * Count the searches that have not been run for an area. Reads only.
+ *
+ * @returns The pending tasks, or the size of the starting grid when the area has never been searched
+ */
+export async function countOpenSearches(db: PrismaClient, area: SearchArea): Promise<number> {
+  const areaKey = areaKeyFor(area);
+  const [pending, total] = await Promise.all([
+    db.leadSearchTask.count({ where: { areaKey, status: SearchTaskStatus.PENDING } }),
+    db.leadSearchTask.count({ where: { areaKey } }),
+  ]);
+  return total === 0 ? rootTasks(area).length : pending;
+}
+
+/**
  * Pick the next search to run.
  *
  * Searches for product lines the team sells go first, then wider cells before

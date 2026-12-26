@@ -110,6 +110,17 @@ export async function addLeadsFromScrapedPlaces(
   });
 }
 
+/**
+ * Count the stored places that qualify as leads but have not been added yet.
+ * These can be added without calling Google. Reads only.
+ *
+ * @returns How many leads `findMoreLeads` could add for free
+ */
+export async function countReadyCandidates(db: PrismaClient, area: SearchArea): Promise<number> {
+  const state = await loadSearchState(db, area);
+  return state.reserve.size;
+}
+
 function queryFor(searchLabel: string): string {
   const search = findSearch(searchLabel);
   if (!search) {
