@@ -114,3 +114,131 @@ model LeadSearchLock {
 
   @@map("lead_search_locks")
 }
+
+enum PlanHorizon {
+  WEEK
+  MONTH
+}
+
+enum VisitStatus {
+  PLANNED
+  VISITED
+  SKIPPED
+  NOT_INTERESTED
+}
+
+enum BacklogReason {
+  TOO_FAR
+  HOURS_DO_NOT_FIT
+  HORIZON_FULL
+}
+
+type MapPoint {
+  lat Float
+  lng Float
+}
+
+/// The office a plan was built for, copied so the plan stays readable if config changes.
+type OfficePin {
+  name String
+  lat  Float
+  lng  Float
+}
+
+/// The working rules a plan was built with. Times are 24-hour "HH:MM".
+type PlanRules {
+  shiftStart     String
+  shiftEnd       String
+  visitMinutes   Int
+  maxStopsPerDay Int
+  minutesPerKm   Float
+}
+
+type PlanTotals {
+  visits         Int
+  points         Int
+  km             Float
+  /// The most points any plan could reach with these reps and days.
+  ceilingPoints  Int
+  /// The same leads planned the naive way: nearest lead first, one day at a time.
+  baselineVisits Int
+  baselinePoints Int
+  baselineKm     Float
+}
+
+/// A lead the plan could not fit, and why.
+type BacklogItem {
+  leadId String        @db.ObjectId
+  reason BacklogReason
+}
+
+type RouteStop {
+  leadId      String      @db.ObjectId
+  order       Int
+  arrive      String
+  start       String
+  finish      String
+  waitMinutes Int
+  /// Km travelled from the previous stop, or from the office for the first stop.
+  legKm       Float
+  points      Int
+  status      VisitStatus @default(PLANNED)
+  note        String?
+}
+
+type RouteTotals {
+  visits       Int
+  points       Int
+  km           Float
+  driveMinutes Int
+  waitMinutes  Int
+  returnTime   String
+}
+
+/// A person who visits leads.
+model SalesRep {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  phone     String?
+  /// Hex colour used for this rep on the map and calendar.
+  color     String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("sales_reps")
+}
+
+/// A schedule of visits for a set of reps over a week or a month.
+model Plan {
+  id        String        @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  startDate DateTime
+  horizon   PlanHorizon
+  repIds    String[]      @db.ObjectId
+  office    OfficePin
+  rules     PlanRules
+  totals    PlanTotals
+  backlog   BacklogItem[]
+  routeDays RouteDay[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("plans")
+}
+
+/// One rep's route on one working day.
+model RouteDay {
+  id       String      @id @default(auto()) @map("_id") @db.ObjectId
+  planId   String      @db.ObjectId
+  plan     Plan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  repId    String      @db.ObjectId
+  date     DateTime
+  stops    RouteStop[]
+  totals   RouteTotals
+  /// Road path from the directions service, cached after the first request.
+  roadPath MapPoint[]
+
+  @@unique([planId, repId, date])
+  @@map("route_days")
+}
