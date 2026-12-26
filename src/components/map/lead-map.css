@@ -1,0 +1,175 @@
+/*
+ * Leaflet's own stylesheet is unlayered, so these rules are too. Everything is scoped to .lead-map
+ * and uses the design tokens, which is what makes the map follow the theme without a redraw.
+ */
+.lead-map.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-subtle);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.lead-map.leaflet-container:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* Street colours step back so leads and routes carry the colour. */
+.lead-map .leaflet-tile-pane {
+  filter: saturate(0.4) brightness(1.08) contrast(0.92);
+  opacity: 0.85;
+}
+[data-theme="dark"] .lead-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) saturate(0.25) brightness(0.92) contrast(0.82);
+  opacity: 0.9;
+}
+
+/* Half zoom steps leave hairlines between tiles, so each tile reaches a pixel under the next. */
+.lead-map.leaflet-container .leaflet-tile-pane img.leaflet-tile {
+  width: 257px !important;
+  height: 257px !important;
+  mix-blend-mode: normal;
+}
+
+/* Lead markers */
+.lead-map .lead-marker {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  outline: none;
+}
+.lead-map .lead-dot {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--marker-color);
+  color: var(--rep-fg);
+  box-shadow: 0 0 0 1.5px var(--surface), 0 1px 3px oklch(0 0 0 / 0.35);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: transform var(--duration-quick) var(--ease-out), box-shadow var(--duration-quick) ease;
+}
+.lead-map .lead-marker[data-selected] .lead-dot {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 5px var(--marker-color), 0 2px 8px oklch(0 0 0 / 0.35);
+}
+.lead-map .lead-marker:focus-visible .lead-dot {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--fg);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lead-map .lead-marker:hover .lead-dot {
+    transform: scale(1.15);
+  }
+}
+
+/* Office */
+.lead-map .office-pin {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-control);
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: 0 0 0 1.5px var(--surface), 0 2px 6px oklch(0 0 0 / 0.35);
+}
+.lead-map .office-pin::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 0 0 2px;
+  background: var(--fg);
+  transform: rotate(45deg);
+}
+.lead-map .office-pin svg {
+  position: relative;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lead-map .office-marker {
+  outline: none;
+}
+.lead-map .office-marker:focus-visible .office-pin {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+/* Permanent names */
+.lead-map .lead-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-inner);
+  background: color-mix(in oklab, var(--pop) 92%, transparent);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--fg);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* Tooltips and popups match the app's own */
+.lead-map .leaflet-tooltip {
+  max-width: 240px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: var(--tooltip);
+  color: var(--tooltip-fg);
+  box-shadow: var(--shadow-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lead-map .leaflet-tooltip::before {
+  display: none;
+}
+.lead-map .leaflet-popup-content-wrapper,
+.lead-map .leaflet-popup-tip {
+  background: var(--pop);
+  color: var(--fg);
+  box-shadow: var(--shadow-pop);
+}
+.lead-map .leaflet-popup-content-wrapper {
+  border-radius: var(--radius-pop);
+}
+
+.lead-map .leaflet-control-attribution {
+  padding: 1px 6px;
+  border-top-left-radius: var(--radius-inner);
+  background: color-mix(in oklab, var(--pop) 82%, transparent);
+  color: var(--fg-2);
+  font-size: 0.6875rem;
+}
+.lead-map .leaflet-control-attribution a {
+  color: var(--fg-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-map .lead-dot {
+    transition: none;
+  }
+}

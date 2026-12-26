@@ -1,33 +1,27 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LoadErrorBoundary } from "@/components/overview/load-error";
+import { OverviewScreen } from "@/components/overview/overview-screen";
+import { OverviewSkeleton } from "@/components/overview/overview-skeleton";
 import { PageContent, PageHeader } from "@/components/shell/page-header";
-import { RouteSketch } from "@/components/shell/empty-visuals";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { getOverview } from "@/server/overview";
 
 export const metadata: Metadata = { title: "Overview" };
+
+async function OverviewBody() {
+  return <OverviewScreen overview={await getOverview()} />;
+}
 
 export default function OverviewPage() {
   return (
     <>
       <PageHeader title="Overview" />
       <PageContent>
-        <EmptyState
-          className="pt-10 md:pt-16"
-          visual={<RouteSketch />}
-          title="Nothing planned yet"
-          description="This is where the week shows up: who visits whom each day, how far each rep drives and which leads are still waiting. It fills in once there are leads, reps and a plan."
-          action={
-            <Button variant="primary" nativeButton={false} render={<Link href="/leads" />}>
-              Find leads
-            </Button>
-          }
-          secondaryAction={
-            <Button variant="ghost" nativeButton={false} render={<Link href="/reps" />}>
-              Add reps
-            </Button>
-          }
-        />
+        <LoadErrorBoundary what="today's overview">
+          <Suspense fallback={<OverviewSkeleton />}>
+            <OverviewBody />
+          </Suspense>
+        </LoadErrorBoundary>
       </PageContent>
     </>
   );

@@ -1,28 +1,41 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { LoadErrorBoundary } from "@/components/overview/load-error";
+import { AddRepButton } from "@/components/reps/add-rep";
+import { RepsScreen } from "@/components/reps/reps-screen";
+import { RepsSkeleton } from "@/components/reps/reps-skeleton";
 import { PageContent, PageHeader } from "@/components/shell/page-header";
-import { RepsSketch } from "@/components/shell/empty-visuals";
-import { Button } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
+import { listReps } from "@/server/reps";
 
 export const metadata: Metadata = { title: "Reps" };
+
+async function RepsBody() {
+  return <RepsScreen reps={await listReps()} />;
+}
+
+/** An empty team shows its own "Add rep" button, so the header leaves it out. */
+async function HeaderAction() {
+  const reps = await listReps();
+  return reps.length > 0 ? <AddRepButton /> : null;
+}
 
 export default function RepsPage() {
   return (
     <>
-      <PageHeader title="Reps" />
+      <PageHeader
+        title="Reps"
+        actions={
+          <Suspense fallback={null}>
+            <HeaderAction />
+          </Suspense>
+        }
+      />
       <PageContent>
-        <EmptyState
-          className="pt-10 md:pt-16"
-          visual={<RepsSketch />}
-          title="No reps yet"
-          description="Add the people who make the visits. Each rep gets a colour, and that colour marks their stops on the map and their days on the calendar."
-          action={
-            <Button variant="primary" nativeButton={false} render={<Link href="/reps?new=1" />}>
-              Add rep
-            </Button>
-          }
-        />
+        <LoadErrorBoundary what="the team">
+          <Suspense fallback={<RepsSkeleton />}>
+            <RepsBody />
+          </Suspense>
+        </LoadErrorBoundary>
       </PageContent>
     </>
   );

@@ -1,0 +1,104 @@
+"use client";
+
+import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { cn } from "@/components/ui/cn";
+import { IconButton } from "@/components/ui/icon-button";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Switch } from "@/components/ui/switch";
+import type { RepView } from "@/server/types";
+import { RepAvatar } from "./rep-avatar";
+import { REP_GRID_CLASS } from "./rep-grid";
+
+interface RepRowProps {
+  rep: RepView;
+  onEdit: (rep: RepView) => void;
+  onDelete: (rep: RepView) => void;
+  onActiveChange: (rep: RepView, active: boolean) => void;
+}
+
+const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+
+function PhoneLink({ rep, className }: { rep: RepView; className?: string }) {
+  if (!rep.phone) return <span className={cn("text-small text-fg-3", className)}>No phone</span>;
+  return (
+    <a
+      href={telHref(rep.phone)}
+      aria-label={`Call ${rep.name} on ${rep.phone}`}
+      className={cn(
+        "touch-target focus-ring w-fit rounded-inner font-mono text-small whitespace-nowrap text-fg-2 underline decoration-transparent underline-offset-3 transition-colors duration-quick tabular hover:text-fg hover:decoration-line-hover",
+        className,
+      )}
+    >
+      {rep.phone}
+    </a>
+  );
+}
+
+function RepRow({ rep, onEdit, onDelete, onActiveChange }: RepRowProps) {
+  return (
+    <li className={cn(REP_GRID_CLASS, "-mx-3 min-h-14 rounded-control px-3 py-2.5 transition-colors duration-quick hover:bg-hover")}>
+      <div className="flex min-w-0 items-center gap-3">
+        <RepAvatar
+          name={rep.name}
+          color={rep.color}
+          aria-hidden
+          className={cn("transition-opacity duration-quick", !rep.active && "opacity-45")}
+        />
+        <div className="flex min-w-0 flex-col">
+          <span className={cn("truncate text-body font-medium transition-colors duration-quick", rep.active ? "text-fg" : "text-fg-3")}>
+            {rep.name}
+          </span>
+          <PhoneLink rep={rep} className="lg:hidden" />
+          <span className="text-small text-fg-3 tabular lg:hidden">
+            {rep.plannedVisits} planned, {rep.doneVisits} done
+          </span>
+        </div>
+      </div>
+      <PhoneLink rep={rep} className="max-lg:hidden" />
+      <span className="text-right font-mono text-small text-fg tabular max-lg:hidden">
+        {rep.plannedVisits}
+        <span className="sr-only"> visits planned</span>
+      </span>
+      <span className="text-right font-mono text-small text-fg tabular max-lg:hidden">
+        {rep.doneVisits}
+        <span className="sr-only"> visits done</span>
+      </span>
+      <span className="flex justify-end">
+        <Switch
+          aria-label={`${rep.name} is active`}
+          checked={rep.active}
+          onCheckedChange={(active) => onActiveChange(rep, active)}
+        />
+      </span>
+      <Menu>
+        <MenuTrigger
+          render={
+            <IconButton label={`Actions for ${rep.name}`} size="sm" hideTooltip>
+              <MoreHorizontal aria-hidden />
+            </IconButton>
+          }
+        />
+        <MenuContent align="end">
+          <MenuItem icon={<Pencil aria-hidden />} onClick={() => onEdit(rep)}>
+            Edit rep
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem tone="danger" icon={<Trash2 aria-hidden />} onClick={() => onDelete(rep)}>
+            Delete rep
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </li>
+  );
+}
+
+/** The team, one row per rep. */
+export function RepList({ reps, ...handlers }: { reps: readonly RepView[] } & Omit<RepRowProps, "rep">) {
+  return (
+    <ul className="flex flex-col">
+      {reps.map((rep) => (
+        <RepRow key={rep.id} rep={rep} {...handlers} />
+      ))}
+    </ul>
+  );
+}
