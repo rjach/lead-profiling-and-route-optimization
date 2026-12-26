@@ -5,10 +5,8 @@ import { PageContent, PageHeader } from "@/components/shell/page-header";
 import { NewPlanButton, NewPlanLauncher } from "@/components/plans/new-plan-launcher";
 import { PlanList } from "@/components/plans/plan-list";
 import { PlanListSkeleton } from "@/components/plans/plan-list-skeleton";
-import { AvatarStack } from "@/components/plans/rep-identity";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
-import { getPlan, listPlans } from "@/server/plans";
+import { listPlans } from "@/server/plans";
 import { listReps } from "@/server/reps";
 
 export const metadata: Metadata = { title: "Plans" };
@@ -36,23 +34,7 @@ async function NewPlan() {
 async function Plans() {
   const plans = await listPlans();
   if (plans.length === 0) return <NoPlans />;
-  return (
-    <PlanList
-      rows={plans.map((plan) => ({
-        plan,
-        reps: (
-          <Suspense fallback={<Skeleton className="h-6 w-14 rounded-full" />}>
-            <PlanReps planId={plan.id} />
-          </Suspense>
-        ),
-      }))}
-    />
-  );
-}
-
-async function PlanReps({ planId }: { planId: string }) {
-  const plan = await getPlan(planId);
-  return plan ? <AvatarStack reps={plan.reps} /> : null;
+  return <PlanList plans={plans} />;
 }
 
 function NoPlans() {

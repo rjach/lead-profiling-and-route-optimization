@@ -13,7 +13,7 @@ import type { PlanSummary, PlanView, RoadPath } from "./types";
 export async function listPlans(): Promise<PlanSummary[]> {
   "use cache";
   cacheLife(READ_CACHE_LIFE);
-  cacheTag(CACHE_TAGS.plans);
+  cacheTag(CACHE_TAGS.plans, CACHE_TAGS.reps);
   return loadPlanSummaries();
 }
 

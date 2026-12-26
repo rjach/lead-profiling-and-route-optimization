@@ -16,28 +16,38 @@ export type LabelCandidate = {
 
 export type PlacedLabel = { id: string; left: number; top: number };
 
-type Box = { left: number; top: number; right: number; bottom: number };
+/** A rectangle in map pixels. */
+export type Box = { left: number; top: number; right: number; bottom: number };
 
 export const LABEL_HEIGHT = 20;
 const LABEL_GAP = 4;
 /** Neighbours are looked up by grid cell, so 400 names stay fast on every zoom. */
 const CELL_SIZE = 64;
 
+export type LabelRoom = {
+  /** The part of the map on screen. Names stay inside it. */
+  view: Box;
+  /** What else names must not cover: the office pin and the controls. */
+  obstacles?: Box[];
+};
+
 /**
- * Picks a side for each name (right, left, below, above) where it covers no marker and no other
- * name. A name with no free side is left out until the map is zoomed closer.
+ * Picks a side for each name (right, left, below, above) where it is fully in view and covers no
+ * marker, obstacle or other name. A name with no free side is left out until the map moves.
  *
  * @param candidates - Every marker on the map with the size of its name
  * @returns The top left corner of each name that fits
  */
-export function placeLabels(candidates: LabelCandidate[]): PlacedLabel[] {
+export function placeLabels(candidates: LabelCandidate[], { view, obstacles = [] }: LabelRoom): PlacedLabel[] {
   const taken = new BoxIndex();
+  for (const obstacle of obstacles) taken.add(obstacle);
   for (const { id, x, y, radius } of candidates) {
     taken.add({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius }, id);
   }
   const placed: PlacedLabel[] = [];
   for (const candidate of [...candidates].sort((a, b) => b.priority - a.priority)) {
-    const sides = sidesOf(candidate);
+    if (!isInside({ left: candidate.x, right: candidate.x, top: candidate.y, bottom: candidate.y }, view)) continue;
+    const sides = sidesOf(candidate, view).filter((side) => isInside(side, view));
     const free = sides.find((side) => !taken.overlaps(side, candidate.id));
     const box = free ?? (candidate.always ? sides[0] : undefined);
     if (!box) continue;
@@ -47,14 +57,16 @@ export function placeLabels(candidates: LabelCandidate[]): PlacedLabel[] {
   return placed;
 }
 
-function sidesOf({ x, y, radius, width }: LabelCandidate): Box[] {
+function sidesOf({ x, y, radius, width }: LabelCandidate, view: Box): Box[] {
   const offset = radius + LABEL_GAP;
   const middle = y - LABEL_HEIGHT / 2;
+  // Under or over its marker a name can slide along to stay in view.
+  const slid = Math.max(view.left, Math.min(x - width / 2, view.right - width));
   return [
     boxAt(x + offset, middle, width),
     boxAt(x - offset - width, middle, width),
-    boxAt(x - width / 2, y + offset, width),
-    boxAt(x - width / 2, y - offset - LABEL_HEIGHT, width),
+    boxAt(slid, y + offset, width),
+    boxAt(slid, y - offset - LABEL_HEIGHT, width),
   ];
 }
 
@@ -88,6 +100,10 @@ function cellsOf(box: Box): string[] {
     }
   }
   return keys;
+}
+
+function isInside(inner: Box, outer: Box): boolean {
+  return inner.left >= outer.left && inner.right <= outer.right && inner.top >= outer.top && inner.bottom <= outer.bottom;
 }
 
 function intersects(a: Box, b: Box): boolean {

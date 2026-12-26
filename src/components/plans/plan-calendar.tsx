@@ -143,7 +143,7 @@ function DayHeading({ day, isToday }: { day: Day; isToday: boolean }) {
     <span
       role="columnheader"
       aria-current={isToday ? "date" : undefined}
-      className={cn("flex items-baseline gap-1.5 truncate px-2 text-small", isToday ? "font-medium text-accent-text" : "text-fg-3")}
+      className={cn("flex items-baseline gap-1.5 truncate px-2 text-small @max-[38rem]/calendar:gap-1 @max-[38rem]/calendar:px-1", isToday ? "font-medium text-accent-text" : "text-fg-3")}
     >
       <span className={cn("font-medium", !isToday && "text-fg-2")}>{weekdayShort(day)}</span>
       <span className="@max-[38rem]/calendar:hidden">{dayAndMonth(day)}</span>
@@ -228,7 +228,8 @@ function DayCell({ plan, rep, date, routeDay, selected, ...props }: DayCellProps
         <>
           <span className="relative flex w-full items-baseline justify-between gap-1 text-small text-fg-2">
             <span className="truncate">
-              <span className="font-mono font-medium text-fg tabular">{stops.length}</span> {stops.length === 1 ? "stop" : "stops"}
+              <span className="font-mono font-medium text-fg tabular">{stops.length}</span>
+              <span className="@max-[3.25rem]/cell:hidden"> {stops.length === 1 ? "stop" : "stops"}</span>
             </span>
             <span className="hidden shrink-0 @min-[6.25rem]/cell:inline">
               <span className="font-mono tabular">{routeDay.totals.points}</span> pts

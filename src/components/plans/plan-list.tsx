@@ -9,27 +9,22 @@ import type { PlanSummary } from "@/server/types";
 import { ceilingShare, dayRange, formatCount, plural } from "./format";
 import { DeletePlanDialog, RenamePlanDialog } from "./plan-dialogs";
 import { PLAN_ROW_GRID } from "./plan-list-layout";
-
-export type PlanListRow = {
-  plan: PlanSummary;
-  /** Streams in on its own, because a plan's reps come with its full view. */
-  reps: React.ReactNode;
-};
+import { AvatarStack } from "./rep-identity";
 
 type OpenDialog = "rename" | "delete" | null;
 
 /** Every plan, newest first, one line each that says what the plan achieves. */
-export function PlanList({ rows }: { rows: readonly PlanListRow[] }) {
+export function PlanList({ plans }: { plans: readonly PlanSummary[] }) {
   return (
     <ul className="flex flex-col divide-y divide-line">
-      {rows.map(({ plan, reps }) => (
-        <PlanRow key={plan.id} plan={plan} reps={reps} />
+      {plans.map((plan) => (
+        <PlanRow key={plan.id} plan={plan} />
       ))}
     </ul>
   );
 }
 
-function PlanRow({ plan, reps }: PlanListRow) {
+function PlanRow({ plan }: { plan: PlanSummary }) {
   const [openDialog, setOpenDialog] = React.useState<OpenDialog>(null);
   const share = ceilingShare(plan.totals);
   return (
@@ -46,7 +41,9 @@ function PlanRow({ plan, reps }: PlanListRow) {
             {dayRange(plan.startDate, plan.endDate)}, {plural(plan.dayCount, "working day")}
           </span>
         </div>
-        <div className="max-lg:order-last max-lg:justify-self-end">{reps}</div>
+        <div className="max-lg:order-last max-lg:justify-self-end">
+          <AvatarStack reps={plan.reps} />
+        </div>
         <Outcome value={formatCount(plan.totals.visits)} label={plan.totals.visits === 1 ? "visit" : "visits"} />
         <Outcome value={formatCount(plan.totals.points)} label="points" />
         <Outcome value={share === null ? "None" : `${share}%`} label="of best possible" />

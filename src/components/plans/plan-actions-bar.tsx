@@ -41,7 +41,7 @@ function ReplanDialog({ planId, ...openState }: OpenState & { planId: string }) 
       {...openState}
       tone="default"
       title="Plan the remaining days again?"
-      description="Open visits from today on may move to another day or rep, and skipped ones get a new slot. Past days, finished visits and leads that said no stay as they are. This can take up to 20 seconds."
+      description="Open visits from today on may move to another day or rep, and skipped ones get a new slot. Past days, finished visits and leads that said no stay as they are. This takes a few seconds."
       confirmLabel="Re-plan days"
       onConfirm={handleConfirm}
     />

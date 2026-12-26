@@ -1,8 +1,11 @@
+import { revalidateTag } from "next/cache";
+
 import { LEAD_SEARCH_RADIUS_KM, OFFICE } from "@/lib/config";
 import { db } from "@/lib/db";
 import { findMoreLeads, MAX_LEADS_PER_REQUEST } from "@/lib/leads/find-more-leads";
 import { createGooglePlacesClient } from "@/lib/leads/google-places";
 import { LeadSearchBusyError } from "@/lib/leads/search-lock";
+import { CACHE_TAGS } from "@/server/cache-tags";
 
 // A request can make up to 25 Google calls in a row, which takes longer than the default limit.
 export const maxDuration = 120;
@@ -47,5 +50,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     console.error("Find more leads failed:", error);
     return Response.json({ error: "Could not search for leads. See the server log." }, { status: 500 });
+  } finally {
+    // A search that fails midway can still have added leads, so this runs either way. `updateTag` is
+    // for server actions only; `expire: 0` gives a route handler the same "gone now" result.
+    revalidateTag(CACHE_TAGS.leads, { expire: 0 });
   }
 }

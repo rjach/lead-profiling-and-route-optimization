@@ -1,16 +1,26 @@
 import * as React from "react";
 import { latLngBounds, type FitBoundsOptions, type Map as LeafletMap } from "leaflet";
 import { useMap } from "react-leaflet";
+import { hasRoomForControls } from "./map-room";
 import type { LeadMapProps, MapLead, MapPoint, MapRoute } from "./types";
 
 /** Close enough to read street names, never so close that one lead fills the map. */
 const MAX_FIT_ZOOM = 16;
-/** Room for the pins at the edges: more at the top, where the office pin stands above its point, and at the right for the zoom buttons. */
-const FIT_OPTIONS: FitBoundsOptions = {
-  paddingTopLeft: [28, 44],
-  paddingBottomRight: [76, 28],
-  maxZoom: MAX_FIT_ZOOM,
-};
+/** Room for the pins at the edges: more at the top, where the office pin stands above its point. */
+const EDGE_PADDING = 28;
+const TOP_PADDING = 44;
+/** At the right the zoom buttons need room too, on maps that have them. */
+const CONTROLS_PADDING = 76;
+
+function fitOptions(map: LeafletMap): FitBoundsOptions {
+  const right = hasRoomForControls(map.getSize()) ? CONTROLS_PADDING : EDGE_PADDING;
+  return {
+    paddingTopLeft: [EDGE_PADDING, TOP_PADDING],
+    paddingBottomRight: [right, EDGE_PADDING],
+    maxZoom: MAX_FIT_ZOOM,
+  };
+}
+
 const SELECTED_PADDING: [number, number] = [56, 56];
 
 interface MapViewportProps {
@@ -39,7 +49,7 @@ function boundsKey(points: MapPoint[]): string {
 
 function frame(map: LeafletMap, key: string, animate: boolean): void {
   const [west, south, east, north] = key.split(",").map(Number);
-  map.fitBounds([[south, west], [north, east]], { ...FIT_OPTIONS, animate });
+  map.fitBounds([[south, west], [north, east]], { ...fitOptions(map), animate });
 }
 
 /** Event the zoom controls fire to bring everything back into view. */
@@ -53,23 +63,48 @@ export function MapViewport(props: MapViewportProps) {
   const movedByUser = React.useRef(false);
   const hasFramed = React.useRef(false);
 
+  const isZooming = React.useRef(false);
+
+  // Registered before the framing below, so a frame that waits for `zoomend` finds the flag cleared.
   React.useEffect(() => {
-    movedByUser.current = false;
-    frame(map, key, hasFramed.current && !prefersReducedMotion());
-    hasFramed.current = true;
+    const markStart = () => {
+      isZooming.current = true;
+    };
+    const markEnd = () => {
+      isZooming.current = false;
+    };
+    map.on("zoomanim", markStart);
+    map.on("zoomend", markEnd);
+    return () => {
+      map.off("zoomanim", markStart);
+      map.off("zoomend", markEnd);
+    };
+  }, [map]);
+
+  React.useEffect(() => {
+    const frameNow = () => frame(map, key, false);
+    // Leaflet ignores a new view while a zoom animates, so that one is framed when the zoom ends.
+    const show = (animate: boolean) => {
+      if (isZooming.current) map.once("zoomend", frameNow);
+      else frame(map, key, animate);
+    };
     const reset = () => {
       movedByUser.current = false;
-      frame(map, key, !prefersReducedMotion());
+      show(!prefersReducedMotion());
     };
     const observer = new ResizeObserver(() => {
       map.invalidateSize({ animate: false });
-      if (!movedByUser.current) frame(map, key, false);
+      if (!movedByUser.current) show(false);
     });
+    movedByUser.current = false;
+    show(hasFramed.current && !prefersReducedMotion());
+    hasFramed.current = true;
     observer.observe(map.getContainer());
     map.on(RESET_VIEW_EVENT, reset);
     return () => {
       observer.disconnect();
       map.off(RESET_VIEW_EVENT, reset);
+      map.off("zoomend", frameNow);
     };
   }, [map, key]);
 

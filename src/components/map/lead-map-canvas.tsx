@@ -87,7 +87,7 @@ export default function LeadMapCanvas({
             onSelect={onSelectLead}
           />
         ))}
-        {showNames ? <MapLabels leads={placedLeads} shifts={shifts} selectedLeadId={selectedLeadId} /> : null}
+        {showNames ? <MapLabels office={office} leads={placedLeads} shifts={shifts} selectedLeadId={selectedLeadId} /> : null}
         <MapViewport
           office={office}
           leads={placedLeads}

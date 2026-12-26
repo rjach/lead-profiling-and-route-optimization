@@ -129,6 +129,8 @@ export type PlanSummary = {
   endDate: Day;
   horizon: PlanHorizon;
   repCount: number;
+  /** In the order the plan stores them. */
+  reps: PlanRep[];
   /** Working days in the plan. */
   dayCount: number;
   totals: PlanTotals;
@@ -197,8 +199,6 @@ export type PlanView = PlanSummary & {
   office: OfficeView;
   /** Working dates in order. */
   days: Day[];
-  /** In the order the plan stores them. */
-  reps: PlanRep[];
   /** One per rep per working day, by date then rep order. Empty days are included. */
   routeDays: RouteDayView[];
   /** Every lead in a stop or in the backlog, by id. */

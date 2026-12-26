@@ -97,7 +97,7 @@ export function PlanWorkspace({ plan, today }: { plan: PlanView; today: Day }) {
         breadcrumb={BREADCRUMB}
         title={<PlanTitle planId={plan.id} name={plan.name} />}
         meta={
-          <span className="max-lg:hidden">
+          <span className="@max-[44rem]/topbar:hidden">
             {dayRange(plan.startDate, plan.endDate)}, {plan.rules.shiftStart} to {plan.rules.shiftEnd}
           </span>
         }

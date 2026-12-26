@@ -5,7 +5,10 @@ const DOT_SIZE: Record<LeadBand, number> = { HIGH: 16, MEDIUM: 12, LOW: 9 };
 const LABELLED_SIZE: Record<LeadBand, number> = { HIGH: 26, MEDIUM: 23, LOW: 20 };
 /** The clickable box stays this big however small the dot is (WCAG 2.5.8). */
 const MIN_HIT_SIZE = 24;
-const OFFICE_SIZE = 30;
+export const OFFICE_SIZE = 30;
+const OFFICE_TIP_HEIGHT = 5;
+/** From the point on the map to the top of the pin. */
+export const OFFICE_PIN_HEIGHT = OFFICE_SIZE + OFFICE_TIP_HEIGHT;
 const SVG_NS = "http://www.w3.org/2000/svg";
 /** Lucide "building-2", drawn by hand because Leaflet takes DOM nodes, not React elements. */
 const OFFICE_ICON_PATHS = [
@@ -56,12 +59,11 @@ export function createOfficeIcon(): DivIcon {
     svg.append(path);
   }
   pin.append(svg);
-  const tipHeight = 5;
   return divIcon({
     html: pin,
     className: "office-marker",
     iconSize: [OFFICE_SIZE, OFFICE_SIZE],
-    iconAnchor: [OFFICE_SIZE / 2, OFFICE_SIZE + tipHeight],
-    tooltipAnchor: [0, -OFFICE_SIZE - tipHeight],
+    iconAnchor: [OFFICE_SIZE / 2, OFFICE_PIN_HEIGHT],
+    tooltipAnchor: [0, -OFFICE_PIN_HEIGHT],
   });
 }

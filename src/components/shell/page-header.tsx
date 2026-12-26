@@ -33,7 +33,7 @@ export function PageHeader({ title, breadcrumb, actions, meta, className }: Page
   return (
     <header
       className={cn(
-        "flex h-(--topbar-h) shrink-0 items-center gap-2 px-3 md:px-6",
+        "@container/topbar flex h-(--topbar-h) shrink-0 items-center gap-2 px-3 md:px-6",
         className,
       )}
     >
