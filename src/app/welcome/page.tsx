@@ -7,6 +7,7 @@ import {
   HowItPlans,
   InTheField,
   LandingFooter,
+  OnYourPhone,
   Rules,
   Scoring,
 } from "@/components/landing/landing-sections";
@@ -42,6 +43,7 @@ export default function WelcomePage() {
         <Scoring stop={scored} />
         <Rules />
         <InTheField day={day} />
+        <OnYourPhone />
         <FinalCall />
       </main>
       <LandingFooter />

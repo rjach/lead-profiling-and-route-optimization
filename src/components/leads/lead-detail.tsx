@@ -8,9 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { CopyButton } from "@/components/ui/copy-button";
-import { OFFICE } from "@/lib/config";
 import { WEEKDAYS } from "@/lib/leads/opening-hours";
-import type { LeadScore, LeadView, WeeklyHours } from "@/server/types";
+import type { LeadScore, LeadView, OfficeView, WeeklyHours } from "@/server/types";
 import { CATEGORY_LABELS } from "./lead-filters";
 import { formatDayHours, isOpenNow, WEEKDAY_NAMES, type OfficeClock } from "./lead-hours";
 import { LeadVisits } from "./lead-visits";
@@ -160,7 +159,7 @@ function OpenState({ lead, clock }: { lead: LeadView; clock: OfficeClock }) {
   return isOpenNow(lead, clock) ? <Badge variant="success">Open now</Badge> : <Badge>Closed now</Badge>;
 }
 
-function LeadDetailBody({ lead, clock }: { lead: LeadView; clock: OfficeClock }) {
+function LeadDetailBody({ lead, office, clock }: { lead: LeadView; office: OfficeView; clock: OfficeClock }) {
   const mapLeads = React.useMemo(() => [toMapLead(lead)], [lead]);
   return (
     <div className="flex flex-col gap-7 pb-4">
@@ -182,7 +181,7 @@ function LeadDetailBody({ lead, clock }: { lead: LeadView; clock: OfficeClock })
         }
       >
         <LeadMap
-          office={OFFICE}
+          office={office}
           leads={mapLeads}
           selectedLeadId={lead.id}
           pageScroll
@@ -211,16 +210,18 @@ function describeProducts(lead: LeadView): string {
 export interface LeadDetailPanelProps {
   /** Null while nothing is open. */
   lead: LeadView | null;
+  /** The team's office. Leads only exist once it is set. */
+  office: OfficeView | null;
   clock: OfficeClock;
   onClose: () => void;
 }
 
 /** Everything known about one lead, docked beside the table or map. */
-export function LeadDetailPanel({ lead, clock, onClose }: LeadDetailPanelProps) {
+export function LeadDetailPanel({ lead, office, clock, onClose }: LeadDetailPanelProps) {
   // The drawer needs its content while it slides away, so the last lead stays until it is gone.
   const [shown, setShown] = React.useState(lead);
   if (lead && lead !== shown) setShown(lead);
-  if (!shown) return null;
+  if (!shown || !office) return null;
   return (
     <DetailPanel
       open={lead !== null}
@@ -230,7 +231,7 @@ export function LeadDetailPanel({ lead, clock, onClose }: LeadDetailPanelProps) 
       title={shown.name}
       description={describeProducts(shown)}
     >
-      <LeadDetailBody key={shown.id} lead={shown} clock={clock} />
+      <LeadDetailBody key={shown.id} lead={shown} office={office} clock={clock} />
     </DetailPanel>
   );
 }

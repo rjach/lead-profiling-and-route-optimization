@@ -33,6 +33,8 @@ export type LeadSearchDeps = {
   db: PrismaClient;
   places: PlacesClient;
   area: SearchArea;
+  /** The team the leads are added for. Places and searches are shared; leads are not. */
+  workspaceId: string;
 };
 
 /** A scraped place that qualifies as a lead but has not been added yet. */
@@ -49,17 +51,18 @@ type SearchState = {
  * Places Google already returned are used first, because they are free. Only
  * when those run out does it run the next unfinished searches. A business is
  * never added twice: leads are keyed by Google place ID, and a search that has
- * run is never run again.
+ * run is never run again. Leads are kept per team; places and searches are shared, so a place one
+ * team paid for is free for the next.
  *
  * @param count - How many leads to add, from 1 to MAX_LEADS_PER_REQUEST
  * @returns What was added and why the search stopped
  * @throws LeadSearchBusyError when another search is already running
  */
 export async function findMoreLeads(count: number, deps: LeadSearchDeps): Promise<FindMoreLeadsResult> {
-  const { db, places, area } = deps;
+  const { db, places, area, workspaceId } = deps;
   return withLeadSearchLock(db, async () => {
     await seedRootTasks(db, area);
-    const state = await loadSearchState(db, area);
+    const state = await loadSearchState(db, area, workspaceId);
     let added = 0;
     let apiCalls = 0;
     const finish = (stoppedBecause: StopReason, error?: string): FindMoreLeadsResult => ({
@@ -72,7 +75,7 @@ export async function findMoreLeads(count: number, deps: LeadSearchDeps): Promis
     });
 
     for (;;) {
-      added += await addBestCandidates(db, state, count - added, area);
+      added += await addBestCandidates(db, state, count - added, area, workspaceId);
       if (added >= count) return finish("target_reached");
       if (apiCalls >= MAX_API_CALLS_PER_REQUEST) return finish("call_budget_reached");
 
@@ -103,10 +106,11 @@ export async function addLeadsFromScrapedPlaces(
   db: PrismaClient,
   area: SearchArea,
   limit: number,
+  workspaceId: string,
 ): Promise<number> {
   return withLeadSearchLock(db, async () => {
-    const state = await loadSearchState(db, area);
-    return addBestCandidates(db, state, limit, area);
+    const state = await loadSearchState(db, area, workspaceId);
+    return addBestCandidates(db, state, limit, area, workspaceId);
   });
 }
 
@@ -116,8 +120,8 @@ export async function addLeadsFromScrapedPlaces(
  *
  * @returns How many leads `findMoreLeads` could add for free
  */
-export async function countReadyCandidates(db: PrismaClient, area: SearchArea): Promise<number> {
-  const state = await loadSearchState(db, area);
+export async function countReadyCandidates(db: PrismaClient, area: SearchArea, workspaceId: string): Promise<number> {
+  const state = await loadSearchState(db, area, workspaceId);
   return state.reserve.size;
 }
 
@@ -129,9 +133,9 @@ function queryFor(searchLabel: string): string {
   return search.query;
 }
 
-async function loadSearchState(db: PrismaClient, area: SearchArea): Promise<SearchState> {
+async function loadSearchState(db: PrismaClient, area: SearchArea, workspaceId: string): Promise<SearchState> {
   const [leads, scrapedPlaces] = await Promise.all([
-    db.lead.findMany({ select: { googlePlaceId: true } }),
+    db.lead.findMany({ where: { workspaceId }, select: { googlePlaceId: true } }),
     db.scrapedPlace.findMany({ select: { googlePlaceId: true, foundBy: true, raw: true } }),
   ]);
   const state: SearchState = {
@@ -174,12 +178,13 @@ async function addBestCandidates(
   state: SearchState,
   limit: number,
   area: SearchArea,
+  workspaceId: string,
 ): Promise<number> {
   if (limit <= 0) return 0;
   const best = [...state.reserve.values()].sort(bestFirst(area)).slice(0, limit);
   if (best.length === 0) return 0;
   await db.lead.createMany({
-    data: best.map((candidate) => toLeadData(candidate.place, candidate.foundBy)),
+    data: best.map((candidate) => toLeadData(candidate.place, candidate.foundBy, workspaceId)),
   });
   for (const { place } of best) {
     state.reserve.delete(place.id);
@@ -237,10 +242,9 @@ async function addSearchLabel(
   foundBy: string[],
 ): Promise<void> {
   await db.scrapedPlace.update({ where: { googlePlaceId }, data: { foundBy } });
-  if (state.leadPlaceIds.has(googlePlaceId)) {
-    await db.lead.update({ where: { googlePlaceId }, data: { categories: categoriesFor(foundBy) } });
-    return;
-  }
+  // Every team that has this place as a lead gets the new category, not only the one searching.
+  await db.lead.updateMany({ where: { googlePlaceId }, data: { categories: categoriesFor(foundBy) } });
+  if (state.leadPlaceIds.has(googlePlaceId)) return;
   const candidate = state.reserve.get(googlePlaceId);
   if (candidate) candidate.foundBy = foundBy;
 }

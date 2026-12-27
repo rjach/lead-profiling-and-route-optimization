@@ -18,6 +18,7 @@ import { TimelineRow } from "./timeline-row";
 const PHONE_REASON = "Phone number listed";
 
 interface StopItemProps {
+  canSchedule?: boolean;
   /** Scroll target for a tap on the map. */
   id: string;
   stop: ItineraryStop;
@@ -79,9 +80,9 @@ export function StopItem(props: StopItemProps) {
   const { id, stop, date, repId, color, isNext, isSelected, onSelect, onRecord, onSaveNote } = props;
   const { lead, order } = stop;
   const outcome = getOutcome(stop.status);
-  const followUpButton = (
+  const followUpButton = props.canSchedule !== false ? (
     <FollowUpButton leadId={stop.leadId} leadName={lead.name} repId={repId} className="h-11 sm:h-7" />
-  );
+  ) : null;
   return (
     <TimelineRow
       id={id}

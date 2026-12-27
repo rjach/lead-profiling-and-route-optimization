@@ -8,7 +8,8 @@ import { CalendarPlus, CornerDownLeft, Radar, Search, SunMoon, UserPlus } from "
 import { cn } from "@/components/ui/cn";
 import { Kbd } from "@/components/ui/kbd";
 import { COMMAND_IDS, mergeCommands, useCommandRegistry, type Command } from "./commands";
-import { NAV_ITEMS } from "./nav";
+import { useSessionUser } from "./account-menu";
+import { navItemsFor } from "./nav";
 import { useShellStore } from "./shell-store";
 import { useThemeToggle } from "./theme-switch";
 
@@ -16,10 +17,39 @@ const GROUP_GO_TO = "Go to";
 const GROUP_ACTIONS = "Actions";
 const GROUP_ORDER = [GROUP_ACTIONS, GROUP_GO_TO];
 
+/** Commands that change leads, reps or plans. Field reps get only navigation and the theme. */
+const ADMIN_COMMAND_IDS: readonly string[] = [COMMAND_IDS.newPlan, COMMAND_IDS.addRep, COMMAND_IDS.findLeads];
+
 function useBuiltInCommands(): Command[] {
   const { toggle } = useThemeToggle();
+  const role = useSessionUser()?.role ?? "REP";
   return React.useMemo<Command[]>(
     () => [
+      ...adminCommands(role),
+      {
+        id: COMMAND_IDS.toggleTheme,
+        label: "Toggle theme",
+        group: GROUP_ACTIONS,
+        icon: SunMoon,
+        keywords: ["dark", "light", "appearance", "mode"],
+        run: toggle,
+      },
+      ...navItemsFor(role).map<Command>((item) => ({
+        id: `go.${item.href}`,
+        label: item.label,
+        group: GROUP_GO_TO,
+        icon: item.icon,
+        keywords: ["go", "open", "screen"],
+        run: ({ navigate }) => navigate(item.href),
+      })),
+    ],
+    [toggle, role],
+  );
+}
+
+function adminCommands(role: "ADMIN" | "REP"): Command[] {
+  if (role !== "ADMIN") return [];
+  return [
       {
         id: COMMAND_IDS.newPlan,
         label: "New plan",
@@ -30,10 +60,10 @@ function useBuiltInCommands(): Command[] {
       },
       {
         id: COMMAND_IDS.addRep,
-        label: "Add rep",
+        label: "Invite rep",
         group: GROUP_ACTIONS,
         icon: UserPlus,
-        keywords: ["create", "sales", "person", "team"],
+        keywords: ["add", "create", "sales", "person", "team", "email"],
         run: ({ navigate }) => navigate("/reps?new=1"),
       },
       {
@@ -44,25 +74,7 @@ function useBuiltInCommands(): Command[] {
         keywords: ["search", "google", "places", "import", "nearby"],
         run: ({ navigate }) => navigate("/leads?find=1"),
       },
-      {
-        id: COMMAND_IDS.toggleTheme,
-        label: "Toggle theme",
-        group: GROUP_ACTIONS,
-        icon: SunMoon,
-        keywords: ["dark", "light", "appearance", "mode"],
-        run: toggle,
-      },
-      ...NAV_ITEMS.map<Command>((item) => ({
-        id: `go.${item.href}`,
-        label: item.label,
-        group: GROUP_GO_TO,
-        icon: item.icon,
-        keywords: ["go", "open", "screen"],
-        run: ({ navigate }) => navigate(item.href),
-      })),
-    ],
-    [toggle],
-  );
+  ];
 }
 
 /** Groups commands by heading, built-in groups first, screen groups after in first-seen order. */
@@ -98,7 +110,12 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const groups = React.useMemo(() => groupCommands(mergeCommands(builtIn, registered)), [builtIn, registered]);
+  const isAdmin = useSessionUser()?.role === "ADMIN";
+  const groups = React.useMemo(() => {
+    // A screen can register an admin command; it never reaches a rep's palette.
+    const allowed = isAdmin ? registered : registered.filter((command) => !ADMIN_COMMAND_IDS.includes(command.id));
+    return groupCommands(mergeCommands(builtIn, allowed));
+  }, [builtIn, registered, isAdmin]);
 
   const run = (command: Command) => {
     setOpen(false);

@@ -4,7 +4,7 @@ import { updateTag } from "next/cache";
 
 import type { FindMoreLeadsResult } from "@/lib/leads/find-more-leads";
 
-import { CACHE_TAGS } from "./cache-tags";
+import { teamTags } from "./cache-tags";
 import { runFindMoreLeads } from "./data/leads";
 import { attempt, type ActionResult } from "./result";
 
@@ -16,8 +16,12 @@ import { attempt, type ActionResult } from "./result";
  *   when another search is running.
  */
 export async function findMoreLeadsAction(count: number): Promise<ActionResult<FindMoreLeadsResult>> {
-  const result = await attempt("search for leads", () => runFindMoreLeads(count));
-  // A search that fails midway can still have added leads, so the tag is updated either way.
-  updateTag(CACHE_TAGS.leads);
-  return result;
+  return attempt("search for leads", async ({ workspaceId }) => {
+    try {
+      return await runFindMoreLeads(workspaceId, count);
+    } finally {
+      // A search that fails midway can still have added leads, so the tag is updated either way.
+      updateTag(teamTags(workspaceId).leads);
+    }
+  });
 }

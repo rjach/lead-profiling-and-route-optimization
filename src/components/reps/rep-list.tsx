@@ -1,11 +1,13 @@
 "use client";
 
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { formatDistanceToNowStrict } from "date-fns";
+import { KeyRound, MoreHorizontal, Pencil, Smartphone, Trash2, UserX } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import type { RepView } from "@/server/types";
+import type { AccessMode } from "./rep-access-dialog";
 import { RepAvatar } from "./rep-avatar";
 import { REP_GRID_CLASS } from "./rep-grid";
 
@@ -14,6 +16,15 @@ interface RepRowProps {
   onEdit: (rep: RepView) => void;
   onDelete: (rep: RepView) => void;
   onActiveChange: (rep: RepView, active: boolean) => void;
+  onAccess: (rep: RepView, mode: AccessMode) => void;
+  onRevokeAccess: (rep: RepView) => void;
+}
+
+/** Whether the rep can open the phone app, and when they last did. */
+function accessSummary({ account }: RepView): string {
+  if (!account) return "No app access";
+  if (!account.lastSignInAt) return `${account.email}, not signed in yet`;
+  return `${account.email}, signed in ${formatDistanceToNowStrict(new Date(account.lastSignInAt), { addSuffix: true })}`;
 }
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
@@ -34,7 +45,7 @@ function PhoneLink({ rep, className }: { rep: RepView; className?: string }) {
   );
 }
 
-function RepRow({ rep, onEdit, onDelete, onActiveChange }: RepRowProps) {
+function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAccess }: RepRowProps) {
   return (
     <li className={cn(REP_GRID_CLASS, "-mx-3 min-h-14 rounded-control px-3 py-2.5 transition-colors duration-quick hover:bg-hover")}>
       <div className="flex min-w-0 items-center gap-3">
@@ -48,6 +59,7 @@ function RepRow({ rep, onEdit, onDelete, onActiveChange }: RepRowProps) {
           <span className={cn("truncate text-body font-medium transition-colors duration-quick", rep.active ? "text-fg" : "text-fg-3")}>
             {rep.name}
           </span>
+          <span className="truncate text-small text-fg-3">{accessSummary(rep)}</span>
           <PhoneLink rep={rep} className="lg:hidden" />
           <span className="text-small text-fg-3 tabular lg:hidden">
             {rep.plannedVisits} planned, {rep.doneVisits} done
@@ -82,7 +94,21 @@ function RepRow({ rep, onEdit, onDelete, onActiveChange }: RepRowProps) {
           <MenuItem icon={<Pencil aria-hidden />} onClick={() => onEdit(rep)}>
             Edit rep
           </MenuItem>
+          {rep.account ? (
+            <MenuItem icon={<KeyRound aria-hidden />} onClick={() => onAccess(rep, "reset")}>
+              Set new password
+            </MenuItem>
+          ) : (
+            <MenuItem icon={<Smartphone aria-hidden />} onClick={() => onAccess(rep, "grant")}>
+              Give app access
+            </MenuItem>
+          )}
           <MenuSeparator />
+          {rep.account ? (
+            <MenuItem tone="danger" icon={<UserX aria-hidden />} onClick={() => onRevokeAccess(rep)}>
+              Remove app access
+            </MenuItem>
+          ) : null}
           <MenuItem tone="danger" icon={<Trash2 aria-hidden />} onClick={() => onDelete(rep)}>
             Delete rep
           </MenuItem>

@@ -7,7 +7,8 @@ import * as React from "react";
 import { svg, type Map as LeafletMap } from "leaflet";
 import { AttributionControl, MapContainer, TileLayer } from "react-leaflet";
 import { useMediaQuery } from "@/components/ui/use-media-query";
-import { LeadMarker, OfficeMarker } from "./map-markers";
+import { LeadMarker, OfficeMarker, YouMarker } from "./map-markers";
+import { FollowButton, FollowYou } from "./map-follow";
 import { MapLabels } from "./map-labels";
 import { MapRouteLine } from "./map-route-line";
 import { MapViewport } from "./map-viewport";
@@ -43,8 +44,19 @@ export default function LeadMapCanvas({
   showNames = false,
   fitTo = "all",
   pageScroll = false,
+  you = null,
+  showOffice = true,
+  follow = false,
 }: Omit<LeadMapProps, "className">) {
   const [map, setMap] = React.useState<LeafletMap | null>(null);
+  const [following, setFollowing] = React.useState(true);
+  const stopFollowing = React.useCallback(() => setFollowing(false), []);
+  // Each new live session starts following again.
+  const [wasLive, setWasLive] = React.useState(follow);
+  if (wasLive !== follow) {
+    setWasLive(follow);
+    if (follow) setFollowing(true);
+  }
   const [renderer] = React.useState(() => svg({ padding: ROUTE_OVERDRAW }));
   const isTouch = useMediaQuery("(pointer: coarse)");
   const placedLeads = React.useMemo(() => leads.filter(isOnMap), [leads]);
@@ -77,7 +89,8 @@ export default function LeadMapCanvas({
         {drawnRoutes.map((route) => (
           <MapRouteLine key={route.id} route={route} />
         ))}
-        <OfficeMarker office={office} />
+        {showOffice ? <OfficeMarker office={office} /> : null}
+        {you && isOnMap(you) ? <YouMarker you={you} /> : null}
         {placedLeads.map((lead) => (
           <LeadMarker
             key={lead.id}
@@ -93,11 +106,15 @@ export default function LeadMapCanvas({
           leads={placedLeads}
           routes={drawnRoutes}
           fitTo={fitTo}
+          showOffice={showOffice}
+          holdFrame={follow}
           selectedLeadId={selectedLeadId}
           dragging={!(pageScroll && isTouch)}
         />
+        {follow ? <FollowYou you={you} following={following} onStop={stopFollowing} /> : null}
       </MapContainer>
       {map ? <MapZoomControls map={map} /> : null}
+      {map && follow && !following ? <FollowButton map={map} onFollow={() => setFollowing(true)} /> : null}
     </>
   );
 }

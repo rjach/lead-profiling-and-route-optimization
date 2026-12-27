@@ -9,7 +9,7 @@ export default function SignUpPage() {
     <AuthLayout
       mode="signup"
       title="Create your account"
-      lede="Use your work email. Your team's owner decides which addresses can join."
+      lede="You get your own team with no leads yet. Set your office, then Rounds finds businesses around it."
     />
   );
 }

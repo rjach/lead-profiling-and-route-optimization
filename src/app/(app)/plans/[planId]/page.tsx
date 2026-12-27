@@ -8,9 +8,12 @@ import { PlanWorkspaceSkeleton } from "@/components/plans/plan-workspace-skeleto
 import { officeToday } from "@/server/dates";
 import { getFollowUps } from "@/server/follow-ups";
 import { getPlan } from "@/server/plans";
+import { getSessionUser, requireAdminPage } from "@/server/session";
 
 export async function generateMetadata({ params }: PageProps<"/plans/[planId]">): Promise<Metadata> {
-  const plan = await getPlan((await params).planId);
+  const user = await getSessionUser();
+  if (user?.role !== "ADMIN" || !user.workspaceId) return { title: "Plan" };
+  const plan = await getPlan(user.workspaceId, (await params).planId);
   return { title: plan?.name ?? "Plan not found" };
 }
 
@@ -23,8 +26,9 @@ export default function PlanPage({ params }: PageProps<"/plans/[planId]">) {
 }
 
 async function LoadedPlan({ params }: Pick<PageProps<"/plans/[planId]">, "params">) {
+  const { workspaceId } = await requireAdminPage();
   const { planId } = await params;
-  const [plan, followUps] = await Promise.all([getPlan(planId), getFollowUps()]);
+  const [plan, followUps] = await Promise.all([getPlan(workspaceId, planId), getFollowUps(workspaceId)]);
   if (!plan) notFound();
   // "Today" must be the day of this request, not of the build.
   await connection();

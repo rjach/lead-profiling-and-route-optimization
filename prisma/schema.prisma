@@ -47,8 +47,10 @@ type MapCell {
 /// A business the sales team can visit.
 model Lead {
   id            String            @id @default(auto()) @map("_id") @db.ObjectId
-  /// Google's ID for the business. Unique, so the same business is never added twice.
-  googlePlaceId String            @unique
+  /// The team the lead belongs to. Every team finds and keeps its own leads.
+  workspaceId   String            @db.ObjectId
+  /// Google's ID for the business. Unique per team, so a team never gets the same business twice.
+  googlePlaceId String
   name          String
   categories    ProductCategory[]
   address       String?
@@ -64,10 +66,12 @@ model Lead {
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
+  @@unique([workspaceId, googlePlaceId])
   @@map("leads")
 }
 
-/// Every place Google has returned, stored as returned. Leads are built from
+/// Every place Google has returned, stored as returned. Shared by every team: it is public business
+/// data, and a place one team paid for need not be paid for again. Leads are per team. Leads are built from
 /// these records, so a place that is paid for once is never fetched again and
 /// lead fields can be rebuilt without calling Google.
 model ScrapedPlace {
@@ -89,7 +93,8 @@ model LeadSearchTask {
   id               String           @id @default(auto()) @map("_id") @db.ObjectId
   /// Search area, search label and cell path. Unique, so seeding twice adds nothing.
   key              String           @unique
-  /// The office pin and radius this task belongs to.
+  /// The office pin and radius this task belongs to. Teams with the same office share tasks, because
+  /// the places a search returns are shared too; each team still adds its own leads from them.
   areaKey          String
   searchLabel      String
   cell             MapCell
@@ -107,7 +112,8 @@ model LeadSearchTask {
   @@map("lead_search_tasks")
 }
 
-/// Single-row lock so only one lead search runs at a time.
+/// A single row, so only one lead search runs at a time. Teams share stored places and search
+/// tasks, so two searches at once could pay for the same Google call twice.
 model LeadSearchLock {
   id          String   @id @map("_id")
   lockedUntil DateTime
@@ -195,6 +201,12 @@ type RouteTotals {
   returnTime   String
 }
 
+/// What a signed-in person may do. ADMIN runs everything; REP sees only their own routes.
+enum UserRole {
+  ADMIN
+  REP
+}
+
 /// Someone who can sign in to Rounds.
 model User {
   id             String    @id @default(auto()) @map("_id") @db.ObjectId
@@ -203,77 +215,208 @@ model User {
   name           String
   /// scrypt hash with its salt and cost. Never the password itself.
   passwordHash   String
+  /// Unset on accounts made before roles existed: those were all admins, so they read as ADMIN.
+  role           UserRole?
+  /// The team this account works in. An admin owns it; a rep was given access to it. Unset on
+  /// accounts made before teams existed: an admin gets a new empty team at the next sign-in.
+  workspaceId    String?   @db.ObjectId
+  /// The sales rep this login belongs to. Only set for REP accounts. Kept unique in code, because a
+  /// Mongo unique index on an optional field rejects a second account without one.
+  repId          String?   @db.ObjectId
   /// Raising this signs the user out everywhere: older session tokens stop matching.
   sessionVersion Int       @default(0)
   lastSignInAt   DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  @@index([repId])
+  @@index([workspaceId])
   @@map("users")
+}
+
+/// One browser or installed app that agreed to receive push notifications for a user.
+model PushSubscription {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String   @db.ObjectId
+  /// The push service URL. Unique: the same device subscribing again replaces its row.
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  /// A short device label, such as "Android phone", for the settings list.
+  device    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// A message in someone's inbox. Push notifications are copies of these.
+model Notification {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId    String    @db.ObjectId
+  title     String
+  body      String
+  /// The app page the message is about, opened by a tap.
+  url       String?
+  /// Set on a team invite, so the inbox can show Accept and Decline on it.
+  inviteId  String?   @db.ObjectId
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  /// Withdrawn by the admin, or closed because the person joined another team first.
+  CANCELLED
+}
+
+/// An admin asking an existing Rounds account to join their team as a sales rep.
+model RepInvite {
+  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId String       @db.ObjectId
+  /// The admin who sent it.
+  invitedById String       @db.ObjectId
+  /// The account invited. Invites only go to accounts that exist.
+  userId      String       @db.ObjectId
+  /// The account's email when invited, shown to the admin while it waits.
+  email       String
+  status      InviteStatus @default(PENDING)
+  respondedAt DateTime?
+  createdAt   DateTime     @default(now())
+
+  @@index([workspaceId, status])
+  @@index([userId, status])
+  @@map("rep_invites")
 }
 
 /// A person who visits leads.
 model SalesRep {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  phone     String?
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId String   @db.ObjectId
+  name        String
+  phone       String?
   /// Hex colour used for this rep on the map and calendar.
-  color     String
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  color       String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
+  @@index([workspaceId])
   @@map("sales_reps")
 }
 
 /// A schedule of visits for a set of reps over a week or a month.
 model Plan {
-  id        String        @id @default(auto()) @map("_id") @db.ObjectId
-  name      String
-  startDate DateTime
-  horizon   PlanHorizon
-  repIds    String[]      @db.ObjectId
-  office    OfficePin
-  rules     PlanRules
-  totals    PlanTotals
-  backlog   BacklogItem[]
-  routeDays RouteDay[]
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId String        @db.ObjectId
+  name        String
+  startDate   DateTime
+  horizon     PlanHorizon
+  repIds      String[]      @db.ObjectId
+  office      OfficePin
+  rules       PlanRules
+  totals      PlanTotals
+  backlog     BacklogItem[]
+  routeDays   RouteDay[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
+  @@index([workspaceId])
   @@map("plans")
 }
 
 /// One rep's route on one working day.
 model RouteDay {
-  id       String      @id @default(auto()) @map("_id") @db.ObjectId
-  planId   String      @db.ObjectId
-  plan     Plan        @relation(fields: [planId], references: [id], onDelete: Cascade)
-  repId    String      @db.ObjectId
-  date     DateTime
-  stops    RouteStop[]
-  totals   RouteTotals
+  id          String      @id @default(auto()) @map("_id") @db.ObjectId
+  planId      String      @db.ObjectId
+  plan        Plan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  /// Copied from the plan, so a day can be checked against the team without loading the plan.
+  workspaceId String      @db.ObjectId
+  repId       String      @db.ObjectId
+  date        DateTime
+  stops       RouteStop[]
+  totals      RouteTotals
   /// Road path from the directions service, cached after the first request.
-  roadPath MapPoint[]
+  roadPath    MapPoint[]
 
   @@unique([planId, repId, date])
+  @@index([workspaceId])
   @@map("route_days")
 }
 
 /// A promise to go back to a lead on a later day. Kept apart from the plan's
 /// routes, so it can fall on any day, including after the plan has ended.
 model FollowUp {
-  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId String    @db.ObjectId
   /// Unique: a lead has one follow-up, and booking again moves it.
-  leadId    String    @unique @db.ObjectId
-  repId     String    @db.ObjectId
+  leadId      String    @unique @db.ObjectId
+  repId       String    @db.ObjectId
   /// UTC midnight of the calendar day.
-  dueDate   DateTime
-  note      String?
+  dueDate     DateTime
+  note        String?
   /// Null while the follow-up is still open.
-  doneAt    DateTime?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  doneAt      DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
+  @@index([workspaceId])
   @@map("follow_ups")
+}
+
+enum JourneyStatus {
+  /// The rep is out. Tracking may have stopped because the app closed; it resumes from where they are.
+  ACTIVE
+  ENDED
+}
+
+/// A position the rep's phone reported during a journey.
+type TrailPoint {
+  lat     Float
+  lng     Float
+  at      DateTime
+  /// Which stretch of the journey: it goes up each time the journey is started or resumed, so the
+  /// map does not draw a line across the time the app was closed.
+  segment Int
+}
+
+/// One rep's day on the road, started from wherever they are rather than from the office.
+/// One per rep per day: ending and starting again the same day reopens it.
+model Journey {
+  id          String        @id @default(auto()) @map("_id") @db.ObjectId
+  workspaceId String        @db.ObjectId
+  repId       String        @db.ObjectId
+  /// The working day, at UTC midnight like plan dates.
+  date        DateTime
+  status      JourneyStatus @default(ACTIVE)
+  startedAt   DateTime      @default(now())
+  endedAt     DateTime?
+  /// When the phone last reported a position.
+  lastSeenAt  DateTime      @default(now())
+  lastPoint   MapPoint
+  /// The current stretch, matching `TrailPoint.segment`.
+  segment     Int           @default(1)
+  trail       TrailPoint[]
+
+  @@unique([repId, date])
+  @@index([workspaceId])
+  @@index([status])
+  @@map("journeys")
+}
+
+/// A team: one admin's office, leads, reps and plans. Nothing is shared between teams.
+model Workspace {
+  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  name      String
+  /// Where routes start and lead searches are centred. Unset on a new team until the admin sets it.
+  office    OfficePin?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("workspaces")
 }

@@ -1,19 +1,31 @@
-import { CalendarDays, LayoutDashboard, MapPin, Settings, Users, type LucideIcon } from "lucide-react";
+import { Bell, CalendarDays, LayoutDashboard, MapPin, Route, Settings, Users, type LucideIcon } from "lucide-react";
+import type { Role } from "@/lib/auth/roles";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Who sees the item. The server enforces the same split; this only keeps the menu honest. */
+  roles: readonly Role[];
 }
 
-/** The five screens, in sidebar order. The command palette builds its "Go to" group from this list. */
+export const NOTIFICATIONS_HREF = "/notifications";
+
+/** Every screen, in sidebar order. The command palette builds its "Go to" group from this list. */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/leads", label: "Leads", icon: MapPin },
-  { href: "/reps", label: "Reps", icon: Users },
-  { href: "/plans", label: "Plans", icon: CalendarDays },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "Overview", icon: LayoutDashboard, roles: ["ADMIN"] },
+  { href: "/", label: "My route", icon: Route, roles: ["REP"] },
+  { href: "/leads", label: "Leads", icon: MapPin, roles: ["ADMIN"] },
+  { href: "/reps", label: "Reps", icon: Users, roles: ["ADMIN"] },
+  { href: "/plans", label: "Plans", icon: CalendarDays, roles: ["ADMIN"] },
+  { href: NOTIFICATIONS_HREF, label: "Notifications", icon: Bell, roles: ["ADMIN", "REP"] },
+  { href: "/settings", label: "Settings", icon: Settings, roles: ["ADMIN"] },
 ];
+
+/** @returns The screens one role can open, in sidebar order */
+export function navItemsFor(role: Role): NavItem[] {
+  return NAV_ITEMS.filter((item) => item.roles.includes(role));
+}
 
 /**
  * Whether a nav item is the current section.

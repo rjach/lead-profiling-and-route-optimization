@@ -1,8 +1,11 @@
 import { DEFAULT_PLAN_RULES } from "@/lib/engine/rules";
 import type { PlanRules } from "@/lib/engine/types";
 
-/** The office every route starts and ends at. Change the pin here. */
-export const OFFICE = {
+/**
+ * The office of the sample day on the landing page. Each team sets its own office in Settings;
+ * nothing in the app plans from this pin.
+ */
+export const SAMPLE_OFFICE = {
   name: "NEPA Works, Jaya Bageshwori Road, Kathmandu",
   lat: 27.7117214,
   lng: 85.3405461,

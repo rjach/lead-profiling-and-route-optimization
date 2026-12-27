@@ -5,7 +5,9 @@ import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import type { SessionUser } from "@/lib/auth/config";
 import { UserProvider } from "./account-menu";
 import { CommandPalette } from "./command-palette";
+import { ServiceWorkerBridge } from "./service-worker-bridge";
 import { DetailSlot } from "./detail-panel";
+import { LiveUpdates } from "./live-updates";
 import { SidebarBody } from "./sidebar";
 import { useShellStore } from "./shell-store";
 
@@ -50,10 +52,13 @@ function MobileNav() {
 export function AppShell({
   children,
   userPromise,
+  unreadPromise,
 }: {
   children: React.ReactNode;
   /** The session read, started by the layout and not awaited, so the shell paints first. */
   userPromise: Promise<SessionUser | null>;
+  /** Unread messages in the person's inbox, read the same way. */
+  unreadPromise: Promise<number>;
 }) {
   const syncSidebarFromDocument = useShellStore((state) => state.syncSidebarFromDocument);
   // The pre-paint script already set the layout; this brings React state in line with it.
@@ -61,7 +66,7 @@ export function AppShell({
   useSidebarShortcut();
 
   return (
-    <UserProvider userPromise={userPromise}>
+    <UserProvider userPromise={userPromise} unreadPromise={unreadPromise}>
     <div className="relative flex h-dvh min-h-0 w-full overflow-clip bg-bg">
       <a
         href={`#${MAIN_ID}`}
@@ -81,7 +86,12 @@ export function AppShell({
       </main>
       <DetailSlot />
       <MobileNav />
-      <CommandPalette />
+      {/* The palette's commands depend on the role, read from the session. */}
+      <React.Suspense fallback={null}>
+        <CommandPalette />
+      </React.Suspense>
+      <ServiceWorkerBridge />
+      <LiveUpdates />
     </div>
     </UserProvider>
   );

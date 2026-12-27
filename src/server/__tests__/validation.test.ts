@@ -11,7 +11,7 @@ import {
   setStopStatusSchema,
   shiftOf,
 } from "../data/plan-logic";
-import { repInputSchema, SAMPLE_REPS } from "../data/reps";
+import { repInputSchema } from "../data/reps";
 import { failFromZod } from "../result";
 
 const TODAY = "2026-12-26";
@@ -45,11 +45,6 @@ describe("repInputSchema", () => {
     const parsed = repInputSchema.safeParse({ name: "x".repeat(61), color: REP_COLORS[0].hex });
 
     expect(parsed.success).toBe(false);
-  });
-
-  it("accepts every sample rep, each with a different palette colour", () => {
-    for (const rep of SAMPLE_REPS) expect(repInputSchema.safeParse(rep).success).toBe(true);
-    expect(new Set(SAMPLE_REPS.map((rep) => rep.color)).size).toBe(SAMPLE_REPS.length);
   });
 });
 

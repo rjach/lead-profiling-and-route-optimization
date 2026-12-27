@@ -503,6 +503,13 @@ html[data-sidebar="rail"] .shell-label {
 html[data-sidebar="rail"] .shell-expanded-only {
   display: none;
 }
+/* Shown only on the folded desktop rail, where labels and counts are hidden. */
+.shell-rail-only {
+  display: none;
+}
+html[data-sidebar="rail"] .shell-sidebar .shell-rail-only {
+  display: block;
+}
 html:not([data-sidebar="rail"]) .shell-rail-only {
   display: none;
 }
@@ -582,6 +589,10 @@ html[data-shell-instant] .shell-label {
   animation: rise-in 600ms var(--ease-out) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
+  .route-arrow {
+    display: none;
+  }
+
   .route-draw,
   .stop-land,
   .rise-in {

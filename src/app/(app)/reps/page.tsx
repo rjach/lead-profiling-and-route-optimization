@@ -5,17 +5,21 @@ import { AddRepButton } from "@/components/reps/add-rep";
 import { RepsScreen } from "@/components/reps/reps-screen";
 import { RepsSkeleton } from "@/components/reps/reps-skeleton";
 import { PageContent, PageHeader } from "@/components/shell/page-header";
-import { listReps } from "@/server/reps";
+import { listPendingInvites, listReps } from "@/server/reps";
+import { requireAdminPage } from "@/server/session";
 
 export const metadata: Metadata = { title: "Reps" };
 
 async function RepsBody() {
-  return <RepsScreen reps={await listReps()} />;
+  const { workspaceId } = await requireAdminPage();
+  const [reps, invites] = await Promise.all([listReps(workspaceId), listPendingInvites(workspaceId)]);
+  return <RepsScreen reps={reps} invites={invites} />;
 }
 
-/** An empty team shows its own "Add rep" button, so the header leaves it out. */
+/** An empty team shows its own "Invite rep" button, so the header leaves it out. */
 async function HeaderAction() {
-  const reps = await listReps();
+  const { workspaceId } = await requireAdminPage();
+  const reps = await listReps(workspaceId);
   return reps.length > 0 ? <AddRepButton /> : null;
 }
 

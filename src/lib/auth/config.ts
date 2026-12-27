@@ -4,12 +4,12 @@
  *
  * AUTH_SECRET            Required. Signs session tokens. At least 32 random characters,
  *                        e.g. the output of `openssl rand -base64 48`.
- * AUTH_ALLOWED_EMAILS    Optional. Comma-separated addresses that may create an account.
- * AUTH_ALLOWED_DOMAINS   Optional. Comma-separated email domains that may create an account.
  *
- * With no allow list, only the very first account can be created (the owner); sign-up is closed
- * after that, so a public deployment never lets strangers in.
+ * Sign-up is open. Every new account is the admin of a new, empty team: nobody sees another team's
+ * leads, reps or plans. Field reps never sign up; their admin gives them a login from the Reps screen.
  */
+
+import type { Role } from "./roles";
 
 const IS_PRODUCTION = process.env.NODE_ENV === "production";
 
@@ -34,11 +34,34 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 const MIN_SECRET_LENGTH = 32;
 
-/** What a session token says about the signed-in person. */
-export type SessionClaims = { userId: string; email: string; name: string; sessionVersion: number };
+/**
+ * What a session token says about the signed-in person. `role` lets the proxy send a rep home
+ * without a database read; tokens made before roles existed carry none.
+ */
+export type SessionClaims = { userId: string; email: string; name: string; sessionVersion: number; role?: Role };
 
-/** The signed-in person, as screens see them. */
-export type SessionUser = { id: string; email: string; name: string };
+/** The signed-in person, as screens see them, read fresh from the database on every request. */
+export type SessionUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  /** The sales rep a REP account belongs to. Null for admins, and for a rep not linked yet. */
+  repId: string | null;
+  /**
+   * The team whose data this person sees. Always set for an admin. Null only for a rep login whose
+   * rep was removed, which then sees nothing.
+   */
+  workspaceId: string | null;
+};
+
+/** A signed-in person who belongs to a team: every admin, and every rep whose rep still exists. */
+export type TeamUser = SessionUser & { workspaceId: string };
+
+/** @returns Whether the person can see team data */
+export function hasTeam(user: SessionUser): user is TeamUser {
+  return user.workspaceId !== null;
+}
 
 /**
  * @returns The token signing key, or null when AUTH_SECRET is missing or too short to be safe
@@ -51,27 +74,6 @@ export function readAuthSecret(): Uint8Array | null {
 /** Cookie attributes for the session. `httpOnly` keeps it away from page scripts. */
 export function sessionCookieOptions(maxAge = SESSION_MAX_AGE_SECONDS) {
   return { httpOnly: true, secure: IS_PRODUCTION, sameSite: "lax" as const, path: "/", maxAge };
-}
-
-function readList(name: string): string[] {
-  return (process.env[name] ?? "")
-    .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean);
-}
-
-/**
- * Whether an email may create an account.
- *
- * @param email - Already trimmed and lower-cased
- * @param isFirstAccount - True while no account exists yet
- */
-export function mayRegister(email: string, isFirstAccount: boolean): boolean {
-  const emails = readList("AUTH_ALLOWED_EMAILS");
-  const domains = readList("AUTH_ALLOWED_DOMAINS");
-  if (emails.length === 0 && domains.length === 0) return isFirstAccount;
-  const domain = email.slice(email.lastIndexOf("@") + 1);
-  return emails.includes(email) || domains.includes(domain);
 }
 
 /**

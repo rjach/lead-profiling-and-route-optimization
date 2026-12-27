@@ -5,8 +5,7 @@ import { Virtuoso } from "react-virtuoso";
 import { LeadMap } from "@/components/map/lead-map";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/components/ui/cn";
-import { OFFICE } from "@/lib/config";
-import type { LeadView } from "@/server/types";
+import type { LeadView, OfficeView } from "@/server/types";
 import { shortenAddress } from "./lead-filters";
 import { toMapLead } from "./map-lead";
 import { useElementWidth } from "./use-element-width";
@@ -60,6 +59,8 @@ function LeadList({ leads, selectedId, viewKey, onOpen }: LeadsMapProps) {
 
 export interface LeadsMapProps {
   leads: readonly LeadView[];
+  /** The team's office, drawn as the centre pin. */
+  office: OfficeView;
   selectedId: string | null;
   onOpen: (id: string) => void;
   /** Names the current filters and sort, see `useRowKeys`. */
@@ -68,14 +69,14 @@ export interface LeadsMapProps {
 
 /** The filtered leads on the map, coloured by band, with the same list beside it when there is room. */
 export function LeadsMap(props: LeadsMapProps) {
-  const { leads, selectedId, onOpen } = props;
+  const { leads, office, selectedId, onOpen } = props;
   const [measureRef, width] = useElementWidth();
   const mapLeads = React.useMemo(() => leads.map(toMapLead), [leads]);
   return (
     <div ref={measureRef} className="flex min-h-0 flex-1 gap-3 md:pr-6 md:pb-6 md:pl-3">
       {width !== null && width >= LIST_FROM_PX ? <LeadList {...props} /> : null}
       <LeadMap
-        office={OFFICE}
+        office={office}
         leads={mapLeads}
         selectedLeadId={selectedId}
         onSelectLead={onOpen}

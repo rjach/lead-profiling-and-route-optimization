@@ -60,7 +60,7 @@ function NothingScheduled({ today, plan }: { today: string; plan: PlanSummary })
 /** The home screen: what is happening today, then how the plan and the lead book stand. */
 export function OverviewScreen({ overview, followUps }: { overview: OverviewView; followUps: FollowUpView[] }) {
   const { plan, today, leads, repCount } = overview;
-  if (!plan || repCount === 0) return <SetupSteps overview={overview} />;
+  if (!overview.office || !plan || repCount === 0) return <SetupSteps overview={overview} />;
   const day = pickDay(overview);
   return (
     <div className="flex max-w-6xl flex-col gap-10 pt-4 md:pt-6">

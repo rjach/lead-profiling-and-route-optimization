@@ -5,6 +5,8 @@ import { LeadsScreen } from "@/components/leads/leads-screen";
 import { LeadsSkeleton } from "@/components/leads/leads-skeleton";
 import { MAX_LEADS_PER_REQUEST } from "@/lib/leads/find-more-leads";
 import { getLeadSearchStatus, listLeads } from "@/server/leads";
+import { requireAdminPage } from "@/server/session";
+import { getTeam } from "@/server/team";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -20,18 +22,21 @@ async function readPreviewState(searchParams: SearchParams) {
 
 async function LeadBook({ searchParams }: { searchParams: SearchParams }) {
   await connection();
+  const { workspaceId } = await requireAdminPage();
   const preview = await readPreviewState(searchParams);
   if (preview === "loading") await FOREVER;
   if (preview === "error") throw new Error("Previewing the error state of the leads page");
 
-  const [leads, searchStatus] = await Promise.all([
-    preview === "empty" ? [] : listLeads(),
+  const [leads, searchStatus, team] = await Promise.all([
+    preview === "empty" ? [] : listLeads(workspaceId),
     // The list is still worth showing when only the search status fails.
-    getLeadSearchStatus().catch(() => null),
+    getLeadSearchStatus(workspaceId).catch(() => null),
+    getTeam(workspaceId),
   ]);
   return (
     <LeadsScreen
       leads={leads}
+      office={team?.office ?? null}
       searchStatus={searchStatus}
       maxPerRequest={MAX_LEADS_PER_REQUEST}
       now={new Date().toISOString()}

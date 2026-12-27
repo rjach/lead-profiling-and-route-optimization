@@ -4,10 +4,12 @@ import type { StoredDay } from "../data/replan";
 import type { VisitStatus } from "../types";
 
 export const TEST_OFFICE = { lat: 27.7, lng: 85.3 };
+export const TEST_WORKSPACE = "9".repeat(24);
 
 export function storedLead(overrides: Partial<Lead> = {}): Lead {
   return {
     id: "aaaaaaaaaaaaaaaaaaaaaaaa",
+    workspaceId: TEST_WORKSPACE,
     googlePlaceId: "place-1",
     name: "Everest Packaging",
     categories: ["PACKAGING"],
@@ -29,6 +31,7 @@ export function storedLead(overrides: Partial<Lead> = {}): Lead {
 export function storedRep(overrides: Partial<SalesRep> = {}): SalesRep {
   return {
     id: "bbbbbbbbbbbbbbbbbbbbbbbb",
+    workspaceId: TEST_WORKSPACE,
     name: "Sita Gurung",
     phone: null,
     color: "#008586",

@@ -5,8 +5,9 @@ import { db } from "@/lib/db";
 
 import { isObjectId } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
-import type { RepInput, RepView, VisitStatus } from "../types";
+import type { RepView, VisitStatus } from "../types";
 import { toRepView } from "./mappers";
+import { loadRepAccounts } from "./users";
 
 const NAME_MIN_LENGTH = 2;
 const NAME_MAX_LENGTH = 60;
@@ -50,18 +51,12 @@ export const repInputSchema = z.object({
   ),
 });
 
-/** Three starter reps, so a new team can try planning straight away. */
-export const SAMPLE_REPS: readonly RepInput[] = [
-  { name: "Aarav Shrestha", phone: "+977 980-1000101", color: REP_COLORS[0].hex },
-  { name: "Sita Gurung", phone: "+977 980-1000102", color: REP_COLORS[2].hex },
-  { name: "Bikash Tamang", phone: "+977 980-1000103", color: REP_COLORS[5].hex },
-];
-
-/** @returns Every rep, oldest first, with planned and done visits across all plans */
-export async function loadReps(): Promise<RepView[]> {
-  const [reps, routeDays] = await Promise.all([
-    db.salesRep.findMany({ orderBy: { createdAt: "asc" } }),
-    db.routeDay.findMany({ select: { repId: true, stops: { select: { status: true } } } }),
+/** @returns The team's reps, oldest first, with planned and done visits across all plans */
+export async function loadReps(workspaceId: string): Promise<RepView[]> {
+  const reps = await db.salesRep.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } });
+  const [routeDays, accounts] = await Promise.all([
+    db.routeDay.findMany({ where: { workspaceId }, select: { repId: true, stops: { select: { status: true } } } }),
+    loadRepAccounts(reps.map((rep) => rep.id)),
   ]);
   const statusesByRep = new Map<string, VisitStatus[]>();
   for (const day of routeDays) {
@@ -69,55 +64,58 @@ export async function loadReps(): Promise<RepView[]> {
     statuses.push(...day.stops.map((stop) => stop.status));
     statusesByRep.set(day.repId, statuses);
   }
-  return reps.map((rep) => toRepView(rep, statusesByRep.get(rep.id) ?? []));
-}
-
-/** Add a rep. A new rep is active and has no visits. */
-export async function createRep(input: unknown): Promise<ActionResult<RepView>> {
-  const parsed = repInputSchema.safeParse(input);
-  if (!parsed.success) return failFromZod(parsed.error);
-  const rep = await db.salesRep.create({ data: parsed.data });
-  return ok(toRepView(rep, []));
+  return reps.map((rep) => {
+    const account = accounts.get(rep.id);
+    const view = account ? { email: account.email, lastSignInAt: account.lastSignInAt?.toISOString() ?? null } : null;
+    return toRepView(rep, statusesByRep.get(rep.id) ?? [], view);
+  });
 }
 
 /** Change a rep's name, phone and colour. */
-export async function updateRep(id: unknown, input: unknown): Promise<ActionResult<{ id: string }>> {
+export async function updateRep(workspaceId: string, id: unknown, input: unknown): Promise<ActionResult<{ id: string }>> {
   const parsed = repInputSchema.safeParse(input);
   if (!parsed.success) return failFromZod(parsed.error);
-  return changeRep(id, parsed.data);
+  return changeRep(workspaceId, id, parsed.data);
 }
 
 /** Switch a rep on or off. An inactive rep cannot be put on a new plan. */
-export async function setRepActive(id: unknown, active: unknown): Promise<ActionResult<{ id: string }>> {
+export async function setRepActive(workspaceId: string, id: unknown, active: unknown): Promise<ActionResult<{ id: string }>> {
   if (typeof active !== "boolean") return fail("Choose whether the rep is active or not.", "invalid");
-  return changeRep(id, { active });
+  return changeRep(workspaceId, id, { active });
 }
 
 async function changeRep(
+  workspaceId: string,
   id: unknown,
   data: { name?: string; phone?: string | null; color?: string; active?: boolean },
 ): Promise<ActionResult<{ id: string }>> {
   if (!isObjectId(id)) return fail(MISSING_REP, "not_found");
-  const changed = await db.salesRep.updateMany({ where: { id }, data });
+  const changed = await db.salesRep.updateMany({ where: { id, workspaceId }, data });
   return changed.count === 0 ? fail(MISSING_REP, "not_found") : ok({ id });
 }
 
-/** Delete a rep. Plans they were on keep their routes and show "Removed rep". */
-export async function deleteRep(id: unknown): Promise<ActionResult<{ id: string }>> {
+/**
+ * Delete a rep. Plans they were on keep their routes and show "Removed rep". Their login goes too,
+ * so nobody can sign in as a rep who no longer exists.
+ */
+export async function deleteRep(workspaceId: string, id: unknown): Promise<ActionResult<{ id: string }>> {
   if (!isObjectId(id)) return fail(MISSING_REP, "not_found");
-  const deleted = await db.salesRep.deleteMany({ where: { id } });
-  return deleted.count === 0 ? fail(MISSING_REP, "not_found") : ok({ id });
+  const deleted = await db.salesRep.deleteMany({ where: { id, workspaceId } });
+  if (deleted.count === 0) return fail(MISSING_REP, "not_found");
+  await Promise.all([removeRepLogins(id), db.journey.deleteMany({ where: { repId: id } })]);
+  return ok({ id });
 }
 
-/** Add the three sample reps, but only to an empty team. */
-export async function addSampleReps(): Promise<ActionResult<{ added: number }>> {
-  const existing = await db.salesRep.count();
-  if (existing > 0) {
-    return fail("Sample reps are only added to an empty team, and you already have reps.", "invalid");
-  }
-  // One at a time, so createdAt differs and the list order is the order here.
-  for (const rep of SAMPLE_REPS) {
-    await db.salesRep.create({ data: { name: rep.name, phone: rep.phone ?? null, color: rep.color } });
-  }
-  return ok({ added: SAMPLE_REPS.length });
+/** Deletes the sign-in accounts linked to a rep, with their devices and inbox. */
+export async function removeRepLogins(repId: string): Promise<number> {
+  const users = await db.user.findMany({ where: { repId }, select: { id: true } });
+  const userIds = users.map((user) => user.id);
+  if (userIds.length === 0) return 0;
+  await db.$transaction([
+    db.pushSubscription.deleteMany({ where: { userId: { in: userIds } } }),
+    db.notification.deleteMany({ where: { userId: { in: userIds } } }),
+    db.user.deleteMany({ where: { id: { in: userIds } } }),
+  ]);
+  return userIds.length;
 }
+

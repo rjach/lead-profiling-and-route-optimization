@@ -2,31 +2,33 @@ import { cacheLife, cacheTag } from "next/cache";
 
 import type { RepCurvePoint } from "@/lib/engine";
 
-import { CACHE_TAGS, CURVE_CACHE_LIFE, planTag, READ_CACHE_LIFE } from "./cache-tags";
+import { CURVE_CACHE_LIFE, planTag, READ_CACHE_LIFE, teamTags } from "./cache-tags";
 import { loadPlan, loadPlanSummaries, loadRepCurve } from "./data/plans";
 import { loadRoadPath } from "./data/road-path";
 import type { PlanSummary, PlanView, RoadPath } from "./types";
 
-// Cached reads for server components. Actions live in ./plan-actions.
+// Cached reads for server components, one cache entry per team. Actions live in ./plan-actions.
 
-/** @returns Every plan as a list row with totals and progress, newest first */
-export async function listPlans(): Promise<PlanSummary[]> {
+/** @returns The team's plans as list rows with totals and progress, newest first */
+export async function listPlans(workspaceId: string): Promise<PlanSummary[]> {
   "use cache";
   cacheLife(READ_CACHE_LIFE);
-  cacheTag(CACHE_TAGS.plans, CACHE_TAGS.reps);
-  return loadPlanSummaries();
+  const tags = teamTags(workspaceId);
+  cacheTag(tags.plans, tags.reps);
+  return loadPlanSummaries(workspaceId);
 }
 
 /**
  * @param id - Plan id
  * @returns The plan with rules, office, days, reps, route days, leads, backlog
- *   and per-rep totals, or null when there is no such plan
+ *   and per-rep totals, or null when the team has no such plan
  */
-export async function getPlan(id: string): Promise<PlanView | null> {
+export async function getPlan(workspaceId: string, id: string): Promise<PlanView | null> {
   "use cache";
   cacheLife(READ_CACHE_LIFE);
-  cacheTag(planTag(id), CACHE_TAGS.reps, CACHE_TAGS.leads);
-  return loadPlan(id);
+  const tags = teamTags(workspaceId);
+  cacheTag(planTag(id), tags.plans, tags.reps, tags.leads);
+  return loadPlan(workspaceId, id);
 }
 
 /**
@@ -34,13 +36,13 @@ export async function getPlan(id: string): Promise<PlanView | null> {
  * stored now. Takes a few seconds the first time, then comes from the cache
  * until leads change.
  *
- * @returns One point per team size from 1 to 6, or an empty list when there is no such plan
+ * @returns One point per team size from 1 to 6, or an empty list when the team has no such plan
  */
-export async function getRepCurve(planId: string): Promise<RepCurvePoint[]> {
+export async function getRepCurve(workspaceId: string, planId: string): Promise<RepCurvePoint[]> {
   "use cache";
   cacheLife(CURVE_CACHE_LIFE);
-  cacheTag(CACHE_TAGS.leads);
-  return loadRepCurve(planId);
+  cacheTag(teamTags(workspaceId).leads);
+  return loadRepCurve(workspaceId, planId);
 }
 
 /**
@@ -52,6 +54,6 @@ export async function getRepCurve(planId: string): Promise<RepCurvePoint[]> {
  *
  * @returns Points and "road", or straight segments and "straight" when the directions service fails
  */
-export async function getRoadPath(routeDayId: string): Promise<RoadPath> {
-  return loadRoadPath(routeDayId);
+export async function getRoadPath(workspaceId: string, routeDayId: string): Promise<RoadPath> {
+  return loadRoadPath(workspaceId, routeDayId);
 }

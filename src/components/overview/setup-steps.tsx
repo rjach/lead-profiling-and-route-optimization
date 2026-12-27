@@ -12,13 +12,24 @@ interface SetupStep {
   action: { label: string; href: string };
 }
 
+function officeStep({ office }: OverviewView): SetupStep {
+  return {
+    title: office ? "Your office is set" : "Set your office",
+    detail: office
+      ? office.name
+      : "Routes start and end here, and leads are searched for around it. Paste its pin or use where you are.",
+    done: office !== null,
+    action: { label: "Set office", href: "/settings?section=office" },
+  };
+}
+
 function leadStep({ leads }: OverviewView): SetupStep {
   const done = leads.total > 0;
   return {
     title: done ? "Leads are loaded" : "Find leads",
     detail: done
-      ? `${countOf(leads.total, "business", "businesses")} around the office, ${leads.high} rated high.`
-      : "Search Google for businesses around the office that buy packaging or cleaning supplies.",
+      ? `${countOf(leads.total, "business", "businesses")} around your office, ${leads.high} rated high.`
+      : "Search Google for businesses around your office that buy packaging or cleaning supplies. They are your team's own.",
     done,
     action: { label: "Find leads", href: "/leads?find=1" },
   };
@@ -36,12 +47,12 @@ function repStep({ repCount, activeRepCount }: OverviewView): SetupStep {
   }
   const done = repCount > 0;
   return {
-    title: done ? "Reps are added" : "Add your reps",
+    title: done ? "Reps have joined" : "Invite your reps",
     detail: done
       ? `${countOf(activeRepCount, "rep")} ready to be planned.`
-      : "Only a name is needed. Each rep gets a colour for the map and the calendar.",
+      : "Invite them by the email they use in Rounds. They accept from their notifications.",
     done,
-    action: { label: "Add rep", href: "/reps?new=1" },
+    action: { label: "Invite reps", href: "/reps?new=1" },
   };
 }
 
@@ -56,7 +67,7 @@ function planStep({ plan }: OverviewView): SetupStep {
 
 /** What is left before the first round, in the order it has to happen. The primary button is on the next step. */
 export function SetupSteps({ overview }: { overview: OverviewView }) {
-  const steps = [leadStep(overview), repStep(overview), planStep(overview)];
+  const steps = [officeStep(overview), leadStep(overview), repStep(overview), planStep(overview)];
   const nextIndex = steps.findIndex((step) => !step.done);
   const left = steps.filter((step) => !step.done).length;
   return (

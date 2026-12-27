@@ -1,6 +1,7 @@
 import { errors, jwtVerify, SignJWT } from "jose";
 
 import { SESSION_AUDIENCE, SESSION_ISSUER, SESSION_MAX_AGE_SECONDS, type SessionClaims } from "./config";
+import { ROLES, type Role } from "./roles";
 
 const ALGORITHM = "HS256";
 
@@ -11,7 +12,7 @@ const ALGORITHM = "HS256";
  * @param secret - From `readAuthSecret`
  */
 export async function signSessionToken(claims: SessionClaims, secret: Uint8Array): Promise<string> {
-  return new SignJWT({ email: claims.email, name: claims.name, sv: claims.sessionVersion })
+  return new SignJWT({ email: claims.email, name: claims.name, sv: claims.sessionVersion, ...(claims.role ? { role: claims.role } : {}) })
     .setProtectedHeader({ alg: ALGORITHM, typ: "JWT" })
     .setSubject(claims.userId)
     .setIssuer(SESSION_ISSUER)
@@ -37,9 +38,11 @@ export async function verifySessionToken(token: string | undefined, secret: Uint
       maxTokenAge: `${SESSION_MAX_AGE_SECONDS}s`,
       requiredClaims: ["sub", "exp", "iat"],
     });
-    const { sub, email, name, sv } = payload;
+    const { sub, email, name, sv, role } = payload;
     if (typeof sub !== "string" || typeof email !== "string" || typeof name !== "string" || typeof sv !== "number") return null;
-    return { userId: sub, email, name, sessionVersion: sv };
+    const claims: SessionClaims = { userId: sub, email, name, sessionVersion: sv };
+    if (ROLES.includes(role as Role)) claims.role = role as Role;
+    return claims;
   } catch (error) {
     // Expected for stale or tampered cookies; anything else is a bug worth seeing.
     if (!(error instanceof errors.JOSEError)) console.error("Session token check failed:", error);

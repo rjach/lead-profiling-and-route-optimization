@@ -6,13 +6,15 @@ import { UserPlus } from "lucide-react";
 import { RepsSketch } from "@/components/shell/empty-visuals";
 import { COMMAND_IDS, useRegisterCommands, type Command } from "@/components/shell/commands";
 import { AlertDialog } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "@/components/ui/toaster";
-import { addSampleReps, deleteRep, setRepActive } from "@/server/rep-actions";
+import { deleteRep, revokeRepAccess, setRepActive } from "@/server/rep-actions";
 import type { ActionResult } from "@/server/result";
-import type { RepView } from "@/server/types";
+import type { PendingInviteView, RepView } from "@/server/types";
 import { AddRepButton, closeAddRep, openAddRep } from "./add-rep";
+import { InviteRepDialog } from "./invite-rep-dialog";
+import { PendingInvites } from "./pending-invites";
+import { RepAccessDialog, type AccessMode } from "./rep-access-dialog";
 import { RepFormDialog } from "./rep-form-dialog";
 import { RepList } from "./rep-list";
 import { RepListHeader } from "./rep-grid";
@@ -48,9 +50,9 @@ function useAddRepCommand() {
     () => [
       {
         id: COMMAND_IDS.addRep,
-        label: "Add rep",
+        label: "Invite rep",
         icon: UserPlus,
-        keywords: ["create", "sales", "person", "team"],
+        keywords: ["add", "create", "sales", "person", "team", "email"],
         run: openAddRep,
       },
     ],
@@ -59,35 +61,30 @@ function useAddRepCommand() {
   useRegisterCommands(commands);
 }
 
-function EmptyTeam() {
-  const [adding, startAdding] = React.useTransition();
-  const addSamples = () =>
-    startAdding(async () => {
-      if (await runAction(addSampleReps)) toast.success("3 sample reps added");
-    });
+function EmptyTeam({ invites }: { invites: readonly PendingInviteView[] }) {
   return (
-    <EmptyState
-      className="pt-10 md:pt-16"
-      visual={<RepsSketch />}
-      title="No reps yet"
-      description="Add the people who make the visits. Each rep gets a colour, and that colour marks their stops on the map and their days on the calendar."
-      action={<AddRepButton />}
-      secondaryAction={
-        <Button variant="ghost" loading={adding} onClick={addSamples}>
-          Add 3 sample reps
-        </Button>
-      }
-    />
+    <div className="flex max-w-4xl flex-col gap-6">
+      <EmptyState
+        className="pt-10 md:pt-16"
+        visual={<RepsSketch />}
+        title={invites.length > 0 ? "No one has joined yet" : "No reps yet"}
+        description="Invite the people who make the visits, by the email they use in Rounds. Once they accept, each gets a colour that marks their stops on the map and their days on the calendar."
+        action={<AddRepButton />}
+      />
+      <PendingInvites invites={invites} />
+    </div>
   );
 }
 
-/** The team: list, add and edit dialog, delete confirmation. */
-export function RepsScreen({ reps }: { reps: readonly RepView[] }) {
+/** The team: invites waiting for an answer, the list, the invite and edit dialogs, delete confirmation. */
+export function RepsScreen({ reps, invites }: { reps: readonly RepView[]; invites: readonly PendingInviteView[] }) {
   useAddRepCommand();
   const isAdding = useSearchParams().get("new") === "1";
   // The rep stays set while its dialog closes, so the text does not change on the way out.
   const [editing, setEditing] = React.useState<{ rep: RepView; open: boolean } | null>(null);
   const [deleting, setDeleting] = React.useState<{ rep: RepView; open: boolean } | null>(null);
+  const [access, setAccess] = React.useState<{ rep: RepView; mode: AccessMode; open: boolean } | null>(null);
+  const [revoking, setRevoking] = React.useState<{ rep: RepView; open: boolean } | null>(null);
   const [, startTransition] = React.useTransition();
   const [shownReps, setShownActive] = React.useOptimistic(
     reps,
@@ -106,13 +103,19 @@ export function RepsScreen({ reps }: { reps: readonly RepView[] }) {
     if (await runAction(() => deleteRep(deleting.rep.id))) toast.success(`${deleting.rep.name} deleted`);
   };
 
+  const confirmRevoke = async () => {
+    if (!revoking) return;
+    if (await runAction(() => revokeRepAccess(revoking.rep.id))) toast.success(`${revoking.rep.name} can no longer sign in`);
+  };
+
   return (
     <>
       {shownReps.length === 0 ? (
-        <EmptyTeam />
+        <EmptyTeam invites={invites} />
       ) : (
         <div className="flex max-w-4xl flex-col gap-6 pt-2">
           <RepsIntro />
+          <PendingInvites invites={invites} />
           <div>
             <RepListHeader />
             <RepList
@@ -120,17 +123,32 @@ export function RepsScreen({ reps }: { reps: readonly RepView[] }) {
               onActiveChange={changeActive}
               onEdit={(rep) => setEditing({ rep, open: true })}
               onDelete={(rep) => setDeleting({ rep, open: true })}
+              onAccess={(rep, mode) => setAccess({ rep, mode, open: true })}
+              onRevokeAccess={(rep) => setRevoking({ rep, open: true })}
             />
           </div>
         </div>
       )}
-      <RepFormDialog open={isAdding} onOpenChange={(open) => (open ? openAddRep() : closeAddRep())} rep={null} reps={reps} />
+      <InviteRepDialog open={isAdding} onOpenChange={(open) => (open ? openAddRep() : closeAddRep())} />
       {editing ? (
         <RepFormDialog
           open={editing.open}
           onOpenChange={(open) => setEditing({ ...editing, open })}
           rep={editing.rep}
           reps={reps}
+        />
+      ) : null}
+      {access ? (
+        <RepAccessDialog rep={access.rep} mode={access.mode} open={access.open} onOpenChange={(open) => setAccess({ ...access, open })} />
+      ) : null}
+      {revoking ? (
+        <AlertDialog
+          open={revoking.open}
+          onOpenChange={(open) => setRevoking({ ...revoking, open })}
+          title={`Remove app access for ${revoking.rep.name}?`}
+          description={`${revoking.rep.account?.email ?? "Their login"} is deleted and they are signed out on every device. Their visits and plans stay as they are. You can give access again later.`}
+          confirmLabel="Remove access"
+          onConfirm={confirmRevoke}
         />
       ) : null}
       {deleting ? (

@@ -1,6 +1,8 @@
+import { BellRing, KeyRound, Route } from "lucide-react";
+import { InstallGuide } from "@/components/pwa/install-guide";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/components/ui/cn";
-import { FULL_DAY_PLAN_RULES, MORNING_PLAN_RULES, OFFICE } from "@/lib/config";
+import { FULL_DAY_PLAN_RULES, MORNING_PLAN_RULES } from "@/lib/config";
 import { DayTimeline } from "./day-timeline";
 import { FieldPreview } from "./field-preview";
 import { RouteMap } from "./route-map";
@@ -336,16 +338,66 @@ export function InTheField({ day }: { day: SampleDay }) {
   );
 }
 
+const PHONE_FACTS = [
+  {
+    icon: KeyRound,
+    title: "One login from your admin",
+    text: "Reps do not sign up. The admin gives each rep an email and password from the Reps screen.",
+  },
+  {
+    icon: Route,
+    title: "Only their own route",
+    text: "A rep sees their days, stops and follow-ups, and marks each visit. Leads and plans stay with the admin.",
+  },
+  {
+    icon: BellRing,
+    title: "A notification when it changes",
+    text: "A new plan, a re-plan or a booked follow-up arrives on the lock screen, even with the app closed.",
+  },
+] as const;
+
+export function OnYourPhone() {
+  return (
+    <section aria-labelledby="phone" className="py-20 sm:py-28">
+      <div className={cn(container, "grid items-start gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] lg:gap-20")}>
+        <div className="flex flex-col gap-10">
+          <SectionHeading id="phone" kicker="On your phone" title="No app store. Add Rounds to the home screen.">
+            <p>
+              Rounds runs in the phone&rsquo;s browser and installs from there in a few taps. It opens full screen from its
+              own icon, like any other app, and nothing needs updating.
+            </p>
+          </SectionHeading>
+          <ul className="flex flex-col gap-6">
+            {PHONE_FACTS.map((fact) => (
+              <li key={fact.title} className="flex items-start gap-3.5">
+                <fact.icon aria-hidden strokeWidth={1.5} className="mt-0.5 size-5 shrink-0 text-accent-text" />
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-body font-medium text-fg">{fact.title}</h3>
+                  <p className="max-w-[48ch] text-body text-fg-2">{fact.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded-card bg-bg-subtle p-5 sm:p-7">
+          <h3 className="mb-5 text-title font-semibold text-fg">Install it in under a minute</h3>
+          <InstallGuide />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function FinalCall() {
   return (
-    <section aria-labelledby="start" className="py-24 sm:py-32">
+    <section aria-labelledby="start" className="bg-bg-subtle py-24 sm:py-32">
       <div className={cn(container, "flex flex-col items-start gap-8 md:items-center md:text-center")}>
         <h2 id="start" className="max-w-[18ch] text-section font-semibold text-fg">
           Give every rep a route before Monday.
         </h2>
         <p className="max-w-[52ch] text-lede text-fg-2">
-          Sign in with your work email and password. New teammates can create an account with an address the owner has
-          allowed.
+          Admins sign in with their work email and password. Reps sign in with the login their admin gave them, on the
+          phone they carry.
         </p>
         <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
           <SignInLink />
@@ -365,7 +417,7 @@ export function LandingFooter() {
   return (
     <footer className="border-t border-line">
       <div className={cn(container, "flex flex-col gap-2 py-8 text-small text-fg-3 sm:flex-row sm:items-center sm:justify-between")}>
-        <p>Rounds plans from {OFFICE.name}.</p>
+        <p>Every team plans from its own office.</p>
         <p>Business details from Google Places. Road paths from OSRM.</p>
       </div>
     </footer>

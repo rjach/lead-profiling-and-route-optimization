@@ -110,6 +110,8 @@ export type RepView = {
   plannedVisits: number;
   /** Stops marked VISITED across all plans. */
   doneVisits: number;
+  /** The login the rep uses on their phone, or null when they have no app access. */
+  account: RepAccount | null;
 };
 
 export type RepInput = { name: string; phone?: string | null; color: string };
@@ -229,6 +231,8 @@ export type StopStatusResult = {
   leadId: string;
   status: VisitStatus;
   note: string | null;
+  /** True when this change recorded the last open stop of the rep's day. */
+  dayComplete: boolean;
 };
 
 export type ReplanResult = {
@@ -264,6 +268,8 @@ export type OverviewRoute = {
 export type OverviewView = {
   /** Today at the office, which decides "today's route". */
   today: Day;
+  /** The team's office. Null on a new team, which is shown how to get started instead. */
+  office: OfficeView | null;
   leads: LeadSummary;
   repCount: number;
   activeRepCount: number;
@@ -288,3 +294,97 @@ export type FollowUpView = {
 };
 
 export type SetFollowUpInput = { leadId: string; repId: string; dueDate: Day; note?: string | null };
+
+/** One message in a person's inbox. */
+/** Where a team invite stands. */
+export type InviteStatus = "PENDING" | "ACCEPTED" | "DECLINED" | "CANCELLED";
+
+/** An invite the admin is waiting on, shown above the reps. */
+export type PendingInviteView = {
+  id: string;
+  email: string;
+  /** The invited account's own name. */
+  name: string;
+  /** Full ISO timestamp. */
+  createdAt: string;
+};
+
+export type NotificationView = {
+  id: string;
+  title: string;
+  body: string;
+  /** The app page it is about. */
+  url: string | null;
+  /** Set on a team invite. Accept and Decline show while it is PENDING. */
+  invite: { id: string; status: InviteStatus; teamName: string } | null;
+  read: boolean;
+  /** Full ISO timestamp. */
+  createdAt: string;
+};
+
+/** The sign-in a rep uses, as the Reps screen shows it. */
+export type RepAccount = {
+  email: string;
+  /** Full ISO timestamp, or null when they have never signed in. */
+  lastSignInAt: string | null;
+};
+
+export type RepAccessInput = {
+  repId: string;
+  email: string;
+  /** Required for a new login. Left out when linking an account that already exists. */
+  password?: string;
+};
+
+/** What a new plan would do, worked out before it is saved. */
+export type PlanForecast = {
+  /** Working days in the plan. */
+  dayCount: number;
+  repCount: number;
+  visits: number;
+  points: number;
+  km: number;
+  /** HIGH and MEDIUM leads that are free to plan. */
+  eligibleLeads: number;
+  /** Share of those leads the plan visits, 0 to 100. */
+  coveragePercent: number;
+  /** Hours each rep is out, on average across the plan: driving, waiting and visiting. */
+  hoursPerRep: number;
+  /** The last working day that has a stop, when the plan visits every eligible lead. */
+  finishesOn: Day | null;
+  /** Working days the same team would need to visit every eligible lead at this pace. Null when no visit fits. */
+  workingDaysToCoverAll: number | null;
+  /** One per rep, in the order given. */
+  perRep: { repId: string; visits: number; km: number; hours: number }[];
+};
+
+
+export type JourneyStatus = "ACTIVE" | "ENDED";
+
+/** A rep's day on the road, started from where they were. */
+export type JourneyView = {
+  id: string;
+  date: Day;
+  /** ACTIVE stays set while the app is closed, so opening it again picks the journey back up. */
+  status: JourneyStatus;
+  /** Full ISO timestamps. */
+  startedAt: string;
+  endedAt: string | null;
+  lastSeenAt: string;
+  /** Where the phone last was. */
+  lastPoint: LatLngPoint;
+  /** The way travelled, one line per stretch between starts and resumes. Thinned for drawing. */
+  trail: LatLngPoint[][];
+};
+
+/** How the rep gets between stops: it changes the directions and the times. */
+export type TravelMode = "walk" | "drive";
+
+/** A position from the phone, as sent while a journey is on. */
+export type JourneyPointInput = { lat: number; lng: number; at: string };
+
+/** The way from where the rep is through the stops still open, in plan order. */
+export type JourneyPath = RoadPath & {
+  /** One per open stop, in order: the drive to it from the point before. */
+  legs: { leadId: string; km: number; minutes: number }[];
+};

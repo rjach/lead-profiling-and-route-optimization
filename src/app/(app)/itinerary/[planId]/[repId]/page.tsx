@@ -1,32 +1,45 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { io } from "next/cache";
+import { redirect } from "next/navigation";
 import { FollowUpsProvider } from "@/components/follow-ups/follow-ups-context";
 import { ItineraryMissing } from "@/components/itinerary/itinerary-missing";
 import { ItineraryScreen } from "@/components/itinerary/itinerary-screen";
 import { ItinerarySkeleton } from "@/components/itinerary/itinerary-skeleton";
 import { pickStartDay, toItinerary } from "@/components/itinerary/itinerary-data";
+import { loadJourneys } from "@/server/data/journeys";
 import { officeToday } from "@/server/dates";
-import { getFollowUps } from "@/server/follow-ups";
+import { getFollowUps, getRepFollowUps } from "@/server/follow-ups";
 import { getPlan } from "@/server/plans";
+import { getSessionUser } from "@/server/session";
 
 export const metadata: Metadata = { title: "Itinerary" };
 
 type ItineraryPageProps = PageProps<"/itinerary/[planId]/[repId]">;
 
 async function Itinerary({ params, searchParams }: ItineraryPageProps) {
-  const [{ planId, repId }, { date }] = await Promise.all([params, searchParams]);
-  const [plan, followUps] = await Promise.all([getPlan(planId), getFollowUps()]);
+  const [{ planId, repId }, { date }, user] = await Promise.all([params, searchParams, getSessionUser()]);
+  if (!user) redirect("/login?expired=1");
+  const { workspaceId } = user;
+  if (!workspaceId) return <ItineraryMissing view="rep" />;
+  // A rep sees only their own route; anyone else's looks the same as a route that does not exist.
+  const view = user.role === "ADMIN" ? "admin" : "rep";
+  if (view === "rep" && user.repId !== repId) return <ItineraryMissing view="rep" />;
+  const [plan, followUps] = await Promise.all([
+    getPlan(workspaceId, planId),
+    view === "rep" ? getRepFollowUps(workspaceId, repId) : getFollowUps(workspaceId),
+  ]);
   const itinerary = plan ? toItinerary(plan, repId) : null;
-  if (!itinerary) return <ItineraryMissing planId={plan?.id} />;
+  if (!itinerary) return <ItineraryMissing planId={plan?.id} view={view} />;
 
   // "Today" has to be read per request, never prerendered.
   await io();
   const today = officeToday();
   const startDate = pickStartDay(plan?.days ?? [], today, typeof date === "string" ? date : undefined);
+  const journeys = await loadJourneys(workspaceId, repId, plan?.days ?? []);
   return (
     <FollowUpsProvider followUps={followUps}>
-      <ItineraryScreen key={`${planId}:${repId}`} itinerary={itinerary} today={today} startDate={startDate} />
+      <ItineraryScreen key={`${planId}:${repId}`} itinerary={itinerary} today={today} startDate={startDate} view={view} journeys={journeys} />
     </FollowUpsProvider>
   );
 }
