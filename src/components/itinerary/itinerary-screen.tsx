@@ -8,14 +8,21 @@ import { PageContent, PageHeader } from "@/components/shell";
 import { RouteSketch } from "@/components/shell/empty-visuals";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import type { Day } from "@/server/types";
-import { DayMap } from "./day-map";
+import { OFFICE_TIME_ZONE } from "@/lib/config";
+import type { Day, JourneyView } from "@/server/types";
+import { DayMap, type DayMapJourney } from "./day-map";
 import { DaySummary } from "./day-summary";
 import { DaySwitcher } from "./day-switcher";
 import { DayTimeline, stopElementId } from "./day-timeline";
 import type { Itinerary, ItineraryDay } from "./itinerary-data";
 import { formatLongDay } from "./itinerary-format";
 import { DAY_BAR_CLASS, DAY_GRID_CLASS, DAY_MAP_CLASS } from "./itinerary-layout";
+import { AlertsNudge } from "./alerts-nudge";
+import { JourneyPanel, JourneyStatusLine } from "./journey/journey-panel";
+import { useJourney, type JourneyState } from "./journey/use-journey";
+import { useJourneyPath } from "./journey/use-journey-path";
+import { useLiveJourney } from "./journey/use-live-journey";
+import { useTravelMode } from "./journey/use-travel-mode";
 import { useStopOutcomes } from "./use-stop-outcomes";
 
 /** Keeps the day in the address, so a reload or a shared link opens the same day. */
@@ -45,7 +52,7 @@ function EmptyDay({ days, date, onPick }: { days: ItineraryDay[]; date: Day; onP
       description={
         next
           ? "Nothing is planned for you here. Your other days still have stops."
-          : "This plan has no stops for you yet. Ask your manager to plan it again."
+          : "This plan has no stops for you yet. Ask your admin to plan it again."
       }
       action={
         next ? (
@@ -62,6 +69,38 @@ interface ItineraryScreenProps {
   itinerary: Itinerary;
   today: Day;
   startDate: Day;
+  /**
+   * `admin` names the rep and links back to the plan. `rep` is the field rep's own home: their day
+   * under "My route", no links into admin screens, and a nudge to turn on notifications.
+   */
+  view?: "admin" | "rep";
+  /** The rep's journeys on this plan's days, keyed by day. */
+  journeys?: Record<Day, JourneyView>;
+}
+
+const NO_JOURNEYS: Record<Day, JourneyView> = {};
+
+const lastSeenClock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: OFFICE_TIME_ZONE });
+
+/** What the map shows of the journey on the day in view. */
+function mapJourney(
+  view: "admin" | "rep",
+  isToday: boolean,
+  live: JourneyState,
+  path: ReturnType<typeof useJourneyPath>,
+  stored: JourneyView | undefined,
+  repName: string,
+): DayMapJourney | null {
+  if (view === "rep" && isToday) {
+    const you = live.position ? { lat: live.position.lat, lng: live.position.lng, label: "You are here" } : null;
+    return { you, trail: live.trail, path, live: live.phase === "tracking" };
+  }
+  if (!stored) return null;
+  const you =
+    stored.status === "ACTIVE"
+      ? { ...stored.lastPoint, label: `${repName}, last position at ${lastSeenClock.format(new Date(stored.lastSeenAt))}` }
+      : null;
+  return { you, trail: stored.trail, path: null, live: false };
 }
 
 /** The rep's follow-ups for a day. Today also collects the ones that were missed. */
@@ -72,7 +111,7 @@ function useFollowUpsOn(repId: string, date: Day, today: Day) {
 }
 
 /** One rep's route, a day at a time. */
-export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreenProps) {
+export function ItineraryScreen({ itinerary, today, startDate, view = "admin", journeys = NO_JOURNEYS }: ItineraryScreenProps) {
   const [date, setDate] = React.useState(startDate);
   const [selectedLeadId, setSelectedLeadId] = React.useState<string | null>(null);
   const { days, recordOutcome, saveNote } = useStopOutcomes(itinerary.days);
@@ -81,6 +120,16 @@ export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreen
   const panelId = React.useId();
   const day = days.find((each) => each.date === date) ?? days[0];
   const followUps = useFollowUpsOn(itinerary.rep.id, day?.date ?? date, today);
+
+  // The journey belongs to today, whichever day is in view, so it keeps running while the rep looks ahead.
+  const todayRoute = days.find((each) => each.date === today);
+  const canTravel = view === "rep" && Boolean(todayRoute?.routeDayId) && (todayRoute?.stops.length ?? 0) > 0;
+  const journey = useJourney({ repId: itinerary.rep.id, date: today, initial: journeys[today] ?? null, canTravel });
+  const openKey = (todayRoute?.stops ?? []).filter((stop) => stop.status === "PLANNED").map((stop) => stop.leadId).join(",");
+  const [travelMode, setTravelMode] = useTravelMode();
+  const journeyPath = useJourneyPath(todayRoute?.routeDayId ?? null, journey.position, openKey, travelMode);
+  // An admin watching today sees the rep's dot move as the phone reports in.
+  const liveJourneys = useLiveJourney(itinerary.rep.id, today, journeys, view === "admin");
 
   const pickDay = (next: Day) => {
     setDate(next);
@@ -103,30 +152,40 @@ export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreen
 
   if (!day) return null;
   const { routeDayId } = day;
+  const isToday = day.date === today;
+  const dayJourney = mapJourney(view, isToday, journey, journeyPath, liveJourneys[day.date], itinerary.rep.name);
   return (
     <MotionConfig reducedMotion="user">
-      <PageHeader
-        title={itinerary.rep.name}
-        breadcrumb={[
-          { label: "Plans", href: "/plans" },
-          { label: itinerary.planName, href: `/plans/${itinerary.planId}` },
-        ]}
-      />
+      {view === "rep" ? (
+        <PageHeader title="My route" meta={<span className="truncate">{itinerary.planName}</span>} />
+      ) : (
+        <PageHeader
+          title={itinerary.rep.name}
+          breadcrumb={[
+            { label: "Plans", href: "/plans" },
+            { label: itinerary.planName, href: `/plans/${itinerary.planId}` },
+          ]}
+        />
+      )}
       <PageContent ref={contentRef} className="p-0 md:px-0">
         <div className={DAY_BAR_CLASS}>
           <DaySwitcher days={days} value={day.date} today={today} panelId={panelId} onValueChange={pickDay} />
         </div>
         <div id={panelId} role="tabpanel" aria-label={formatLongDay(day.date)} className={DAY_GRID_CLASS}>
           <div className="flex flex-col gap-5">
-            <DaySummary day={day} isToday={day.date === today} />
+            {view === "rep" ? <AlertsNudge /> : null}
+            <DaySummary day={day} isToday={isToday} />
+            {canTravel && isToday ? <JourneyPanel state={journey} path={journeyPath} stops={day.stops} mode={travelMode} onModeChange={setTravelMode} /> : null}
+            {view === "admin" ? <JourneyStatusLine journey={liveJourneys[day.date] ?? null} repName={itinerary.rep.name} /> : null}
             <FollowUpList followUps={followUps} today={today} />
           </div>
           {day.stops.length > 0 && routeDayId ? (
             <>
               <div ref={mapRef} className={`scroll-mt-20 ${DAY_MAP_CLASS}`}>
-                <DayMap day={day} itinerary={itinerary} selectedLeadId={selectedLeadId} onSelect={selectFromMap} />
+                <DayMap day={day} itinerary={itinerary} selectedLeadId={selectedLeadId} onSelect={selectFromMap} journey={dayJourney} />
               </div>
               <DayTimeline
+                canSchedule={view === "admin"}
                 key={day.date}
                 day={day}
                 itinerary={itinerary}

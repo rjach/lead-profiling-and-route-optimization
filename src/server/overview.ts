@@ -1,16 +1,17 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { connection } from "next/server";
 
-import { CACHE_TAGS, READ_CACHE_LIFE } from "./cache-tags";
+import { READ_CACHE_LIFE, teamTags } from "./cache-tags";
 import { loadOverview } from "./data/overview";
 import { officeToday } from "./dates";
 import type { Day, OverviewView } from "./types";
 
-async function overviewFor(today: Day): Promise<OverviewView> {
+async function overviewFor(workspaceId: string, today: Day): Promise<OverviewView> {
   "use cache";
   cacheLife(READ_CACHE_LIFE);
-  cacheTag(CACHE_TAGS.leads, CACHE_TAGS.reps, CACHE_TAGS.plans);
-  return loadOverview(today);
+  const tags = teamTags(workspaceId);
+  cacheTag(tags.leads, tags.reps, tags.plans, tags.team);
+  return loadOverview(workspaceId, today);
 }
 
 /**
@@ -21,8 +22,8 @@ async function overviewFor(today: Day): Promise<OverviewView> {
  * "Today" is read per request, so call this inside `<Suspense>`. The data
  * behind it is cached per day.
  */
-export async function getOverview(): Promise<OverviewView> {
+export async function getOverview(workspaceId: string): Promise<OverviewView> {
   // Without this the build would freeze "today" at the day of the build.
   await connection();
-  return overviewFor(officeToday());
+  return overviewFor(workspaceId, officeToday());
 }

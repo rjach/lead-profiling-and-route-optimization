@@ -8,6 +8,7 @@ import { PlanListSkeleton } from "@/components/plans/plan-list-skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { listPlans } from "@/server/plans";
 import { listReps } from "@/server/reps";
+import { requireAdminPage } from "@/server/session";
 
 export const metadata: Metadata = { title: "Plans" };
 
@@ -28,11 +29,13 @@ export default function PlansPage() {
 }
 
 async function NewPlan() {
-  return <NewPlanLauncher reps={await listReps()} />;
+  const { workspaceId } = await requireAdminPage();
+  return <NewPlanLauncher reps={await listReps(workspaceId)} />;
 }
 
 async function Plans() {
-  const plans = await listPlans();
+  const { workspaceId } = await requireAdminPage();
+  const plans = await listPlans(workspaceId);
   if (plans.length === 0) return <NoPlans />;
   return <PlanList plans={plans} />;
 }

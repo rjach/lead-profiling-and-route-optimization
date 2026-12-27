@@ -3,7 +3,7 @@ import type { LeafletKeyboardEvent, Marker as LeafletMarker } from "leaflet";
 import { Marker, Tooltip } from "react-leaflet";
 import type { LeadBand } from "@/components/ui/badge";
 import { leadColor } from "./map-colors";
-import { createLeadIcon, createOfficeIcon } from "./marker-icons";
+import { createLeadIcon, createOfficeIcon, createYouIcon } from "./marker-icons";
 import type { LeadMapProps, MapLead } from "./types";
 
 /** Stacking on the map: strong leads over weak ones, then the office, numbered stops and the selection. */
@@ -88,6 +88,27 @@ export function OfficeMarker({ office }: { office: LeadMapProps["office"] }) {
     <Marker ref={ref} position={office} icon={icon} zIndexOffset={OFFICE_Z}>
       <Tooltip direction="top" offset={TOOLTIP_OFFSET} opacity={1}>
         {office.name}
+      </Tooltip>
+    </Marker>
+  );
+}
+
+/** Above every lead, so the rep always finds themself. */
+const YOU_Z = 7000;
+
+/** Where the rep is now. Not a control: it only says so. */
+export function YouMarker({ you }: { you: NonNullable<LeadMapProps["you"]> }) {
+  const ref = React.useRef<LeafletMarker>(null);
+  const [icon] = React.useState(createYouIcon);
+  React.useEffect(() => {
+    const element = ref.current?.getElement();
+    element?.setAttribute("role", "img");
+    element?.setAttribute("aria-label", you.label);
+  }, [you.label]);
+  return (
+    <Marker ref={ref} position={you} icon={icon} zIndexOffset={YOU_Z} keyboard={false}>
+      <Tooltip direction="top" offset={TOOLTIP_OFFSET} opacity={1}>
+        {you.label}
       </Tooltip>
     </Marker>
   );

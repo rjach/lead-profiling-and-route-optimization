@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { FilterX, MapIcon, Radar, Table2 } from "lucide-react";
 import { COMMAND_IDS, useRegisterCommands, type Command } from "@/components/shell/commands";
 import { RadiusSketch } from "@/components/shell/empty-visuals";
@@ -9,7 +10,7 @@ import { PageContent, PageHeader } from "@/components/shell/page-header";
 import type { LeadBand } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import type { LeadSearchStatus, LeadView } from "@/server/types";
+import type { LeadSearchStatus, LeadView, OfficeView } from "@/server/types";
 import { FindMoreDialog } from "./find-more-dialog";
 import { readDialogPreview } from "./find-more-previews";
 import { LeadDetailPanel } from "./lead-detail";
@@ -37,6 +38,8 @@ const CLEARED_FILTER_PARAMS = toParamPatch(NO_FILTERS);
 
 export interface LeadsScreenProps {
   leads: LeadView[];
+  /** The team's office. Null on a new team, which is asked to set it before searching. */
+  office: OfficeView | null;
   /** Null when it could not be read. */
   searchStatus: LeadSearchStatus | null;
   maxPerRequest: number;
@@ -120,8 +123,25 @@ function NoMatches({ filters, active, onClear }: { filters: LeadFilters; active:
   );
 }
 
+/** A new team has no office yet, and leads are searched for around it. */
+function SetOfficeFirst() {
+  return (
+    <EmptyState
+      className="pt-10 md:pt-16"
+      visual={<RadiusSketch />}
+      title="Set your office to find leads"
+      description="Rounds finds businesses within a few kilometres of your office and starts every route there. Add its pin once, then search."
+      action={
+        <Button variant="primary" nativeButton={false} render={<Link href="/settings?section=office" />}>
+          Set your office
+        </Button>
+      }
+    />
+  );
+}
+
 /** The lead book: every business found near the office, as a table or a map, with one open beside it. */
-export function LeadsScreen({ leads, searchStatus, maxPerRequest, now }: LeadsScreenProps) {
+export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }: LeadsScreenProps) {
   const url = useLeadsUrl();
   const { filters, sort, view, leadId, setParams, setFilters, openLead, closeLead } = url;
   const preview = readDialogPreview(useSearchParams().get(PARAM.find));
@@ -137,7 +157,7 @@ export function LeadsScreen({ leads, searchStatus, maxPerRequest, now }: LeadsSc
 
   const setFinding = (open: boolean) => setParams({ [PARAM.find]: open ? "1" : null });
   const clearFilters = () => setFilters(NO_FILTERS);
-  const hasLeads = leads.length > 0;
+  const hasLeads = leads.length > 0 && office !== null;
   const noMatches = <NoMatches filters={filters} active={activeFilters} onClear={clearFilters} />;
 
   return (
@@ -184,27 +204,31 @@ export function LeadsScreen({ leads, searchStatus, maxPerRequest, now }: LeadsSc
               empty={noMatches}
             />
           ) : matching.length > 0 ? (
-            <LeadsMap leads={sorted} selectedId={openedLead?.id ?? null} viewKey={viewKey} onOpen={openLead} />
+            <LeadsMap leads={sorted} office={office} selectedId={openedLead?.id ?? null} viewKey={viewKey} onOpen={openLead} />
           ) : (
             <div className="px-4 py-10 md:px-6">{noMatches}</div>
           )}
         </PageContent>
       ) : (
         <PageContent>
-          <EmptyState
-            className="pt-10 md:pt-16"
-            visual={<RadiusSketch />}
-            title="No leads yet"
-            description="Rounds searches the streets around your office for businesses that could buy from you, then ranks each one high, medium or low so the best visits get planned first."
-            action={
-              <Button variant="primary" onClick={() => setFinding(true)}>
-                Find leads nearby
-              </Button>
-            }
-          />
+          {office ? (
+            <EmptyState
+              className="pt-10 md:pt-16"
+              visual={<RadiusSketch />}
+              title="No leads yet"
+              description="Rounds searches the streets around your office for businesses that could buy from you, then ranks each one high, medium or low so the best visits get planned first."
+              action={
+                <Button variant="primary" onClick={() => setFinding(true)}>
+                  Find leads nearby
+                </Button>
+              }
+            />
+          ) : (
+            <SetOfficeFirst />
+          )}
         </PageContent>
       )}
-      <LeadDetailPanel lead={openedLead} clock={clock} onClose={closeLead} />
+      <LeadDetailPanel lead={openedLead} office={office} clock={clock} onClose={closeLead} />
       <FindMoreDialog
         open={url.isFinding}
         onOpenChange={setFinding}

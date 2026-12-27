@@ -28,6 +28,9 @@ interface MapViewportProps {
   leads: MapLead[];
   routes: MapRoute[];
   fitTo: NonNullable<LeadMapProps["fitTo"]>;
+  showOffice: boolean;
+  /** Frame once, then leave the view alone while the data keeps changing, as it does when following a rep. */
+  holdFrame: boolean;
   selectedLeadId: string | null;
   dragging: boolean;
 }
@@ -36,10 +39,12 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function pointsToFrame({ office, leads, routes, fitTo }: MapViewportProps): MapPoint[] {
+function pointsToFrame({ office, leads, routes, fitTo, showOffice }: MapViewportProps): MapPoint[] {
   const routePoints = routes.flatMap((route) => route.points);
-  if (fitTo === "routes" && routePoints.length > 0) return [office, ...routePoints];
-  return [office, ...leads, ...routePoints];
+  const start = showOffice ? [office] : [];
+  if (fitTo === "routes" && routePoints.length > 0) return [...start, ...routePoints];
+  const points = [...start, ...leads, ...routePoints];
+  return points.length > 0 ? points : [office];
 }
 
 /** Changes only when the frame does, so a new selection or colour never moves the map. */
@@ -57,9 +62,13 @@ export const RESET_VIEW_EVENT = "rounds:resetview";
 
 /** Keeps the map framed: on new data, on resize until the user moves it, and on selection. */
 export function MapViewport(props: MapViewportProps) {
-  const { leads, selectedLeadId, dragging } = props;
+  const { leads, selectedLeadId, dragging, holdFrame } = props;
   const map = useMap();
-  const key = boundsKey(pointsToFrame(props));
+  const liveKey = boundsKey(pointsToFrame(props));
+  const [heldKey, setHeldKey] = React.useState<string | null>(null);
+  if (holdFrame && heldKey === null) setHeldKey(liveKey);
+  if (!holdFrame && heldKey !== null) setHeldKey(null);
+  const key = holdFrame ? (heldKey ?? liveKey) : liveKey;
   const movedByUser = React.useRef(false);
   const hasFramed = React.useRef(false);
 

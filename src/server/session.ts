@@ -1,10 +1,12 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 
-import { readAuthSecret, SESSION_COOKIE, sessionCookieOptions, type SessionUser } from "@/lib/auth/config";
+import { hasTeam, readAuthSecret, SESSION_COOKIE, sessionCookieOptions, type SessionUser, type TeamUser } from "@/lib/auth/config";
 import { signSessionToken, verifySessionToken } from "@/lib/auth/jwt";
 
 import { findUserById, type UserRecord } from "./data/users";
+import { ensureUserWorkspace } from "./data/workspaces";
 
 /**
  * The signed-in person, checked against the database: a deleted account or a raised session
@@ -21,7 +23,10 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     return null;
   });
   if (!user || user.sessionVersion !== claims.sessionVersion) return null;
-  return { id: user.id, email: user.email, name: user.name };
+  const isRep = user.role === "REP";
+  // An admin from before teams existed gets an empty team of their own on the first request.
+  const workspaceId = isRep ? user.workspaceId : (user.workspaceId ?? (await ensureUserWorkspace(user.id, user.name)));
+  return { id: user.id, email: user.email, name: user.name, role: user.role, repId: isRep ? user.repId : null, workspaceId };
 });
 
 /**
@@ -36,12 +41,47 @@ export async function requireSessionUser(): Promise<SessionUser> {
   return user;
 }
 
+/**
+ * Guard for admin-only server actions and route handlers.
+ *
+ * @throws Error when nobody is signed in or the person is not an admin
+ */
+export async function requireAdmin(): Promise<TeamUser> {
+  const user = await requireSessionUser();
+  if (user.role !== "ADMIN" || !hasTeam(user)) throw new Error("Not allowed: only an admin can do this.");
+  return user;
+}
+
+/**
+ * Guard for admin screens, called inside their Suspense boundary. A rep who follows an old link is
+ * sent to their own route instead of seeing an error. The proxy normally catches this first.
+ */
+export async function requireAdminPage(): Promise<TeamUser> {
+  const user = await getSessionUser();
+  if (!user) redirect("/login?expired=1");
+  if (user.role !== "ADMIN" || !hasTeam(user)) redirect("/");
+  return user;
+}
+
+/**
+ * The team of the person calling a route handler, or the response to send when there is none.
+ *
+ * @param adminOnly - Refuse reps too
+ */
+export async function teamOrDeny(adminOnly = false): Promise<{ user: TeamUser } | { denied: Response }> {
+  const user = await getSessionUser();
+  if (!user) return { denied: Response.json({ error: "Sign in to Rounds to continue." }, { status: 401 }) };
+  if (adminOnly && user.role !== "ADMIN") return { denied: Response.json({ error: "Only an admin can open this." }, { status: 403 }) };
+  if (!hasTeam(user)) return { denied: Response.json({ error: "Your login is not linked to a team yet." }, { status: 403 }) };
+  return { user };
+}
+
 /** Signs the person in on this browser. Call from a server action or route handler only. */
 export async function startSession(user: UserRecord): Promise<void> {
   const secret = readAuthSecret();
   if (!secret) throw new Error("Cannot sign in: AUTH_SECRET is missing or shorter than 32 characters.");
   const token = await signSessionToken(
-    { userId: user.id, email: user.email, name: user.name, sessionVersion: user.sessionVersion },
+    { userId: user.id, email: user.email, name: user.name, sessionVersion: user.sessionVersion, role: user.role },
     secret,
   );
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());

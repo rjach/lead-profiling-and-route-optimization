@@ -11,6 +11,7 @@ const LINKS = [
   { href: "#how", label: "How it plans" },
   { href: "#scoring", label: "Scoring" },
   { href: "#field", label: "In the field" },
+  { href: "#phone", label: "On your phone" },
 ];
 
 /** Sticky top bar. A hairline appears once the page scrolls, so it separates only when it overlaps. */

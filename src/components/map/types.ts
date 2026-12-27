@@ -32,6 +32,15 @@ export type LeadMapProps = {
   showNames?: boolean;
   /** What to frame. The map refits when the data changes. */
   fitTo?: "all" | "routes";
+  /** Where the rep is, drawn as a pulsing dot. `label` names it for screen readers and the tooltip. */
+  you?: { lat: number; lng: number; label: string } | null;
+  /**
+   * Live mode: the map keeps `you` centred as it moves and stops refitting to the data, until the
+   * rep moves the map by hand. A Follow me button brings it back.
+   */
+  follow?: boolean;
+  /** False hides the office pin, for a route that starts where the rep is. */
+  showOffice?: boolean;
   /** For a map inside a scrolling page: one finger or the wheel scrolls the page, two fingers move the map. */
   pageScroll?: boolean;
   className?: string;

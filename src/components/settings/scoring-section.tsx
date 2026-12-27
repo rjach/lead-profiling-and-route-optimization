@@ -1,6 +1,7 @@
 import { Badge, type LeadBand } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getLeadSummary } from "@/server/leads";
+import { requireAdminPage } from "@/server/session";
 import { getScoringFacts } from "./scoring-facts";
 import { SettingsSection } from "./section";
 
@@ -101,7 +102,8 @@ function ScoringLayout({ counts }: { counts: Record<LeadBand, number> | null }) 
 
 /** How points and bands are worked out, with the number of leads in each band now. */
 export async function ScoringSection() {
-  const { high, medium, low } = await getLeadSummary();
+  const { workspaceId } = await requireAdminPage();
+  const { high, medium, low } = await getLeadSummary(workspaceId);
   return <ScoringLayout counts={{ HIGH: high, MEDIUM: medium, LOW: low }} />;
 }
 

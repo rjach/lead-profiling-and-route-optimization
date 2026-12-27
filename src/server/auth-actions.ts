@@ -3,12 +3,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { mayRegister, readAuthSecret, safeNextPath } from "@/lib/auth/config";
+import { readAuthSecret, safeNextPath } from "@/lib/auth/config";
 import { hashPassword, needsRehash, verifyAgainstDecoy, verifyPassword } from "@/lib/auth/password";
 import { createRateLimiter } from "@/lib/auth/rate-limit";
 import { signInSchema, signUpSchema } from "@/lib/auth/validation";
 
-import { createUser, findUserByEmail, hasAnyUser, recordSignIn } from "./data/users";
+import { createUser, findUserByEmail, recordSignIn } from "./data/users";
+import { createWorkspace, defaultTeamName } from "./data/workspaces";
 import { endSession, startSession } from "./session";
 
 /** What the sign-in and sign-up forms show after a failed attempt. */
@@ -84,8 +85,8 @@ export async function signInAction(_previous: AuthFormState, form: FormData): Pr
 }
 
 /**
- * Creates an account and signs it in. Only allow-listed emails may register; with no allow list,
- * only the first account (the owner) can be created.
+ * Creates an account and signs it in. Anyone may sign up: the account is the admin of a new, empty
+ * team, so it never sees another team's leads. Field reps get their logins from their admin instead.
  */
 export async function signUpAction(_previous: AuthFormState, form: FormData): Promise<AuthFormState> {
   const values = { name: String(form.get("name") ?? "").slice(0, 60), email: String(form.get("email") ?? "").slice(0, 254) };
@@ -100,16 +101,12 @@ export async function signUpAction(_previous: AuthFormState, form: FormData): Pr
 
   const { name, email, password } = parsed.data;
   try {
-    if (!mayRegister(email, !(await hasAnyUser()))) {
-      return {
-        error: "This email cannot create an account here. Ask whoever runs Rounds for your team to add it to the allow list.",
-        values,
-      };
-    }
     if (await findUserByEmail(email)) {
       return { fieldErrors: { email: "An account with this email already exists. Sign in instead." }, values };
     }
-    const user = await createUser({ email, name, passwordHash: await hashPassword(password) });
+    const passwordHash = await hashPassword(password);
+    const workspace = await createWorkspace(defaultTeamName(name));
+    const user = await createUser({ email, name, passwordHash, role: "ADMIN", workspaceId: workspace.id });
     await startSession(user);
   } catch (error) {
     // Two sign-ups racing for one email: the unique index rejects the second.

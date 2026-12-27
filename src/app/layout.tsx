@@ -19,6 +19,9 @@ export const metadata: Metadata = {
   description:
     "Plan field sales visits from one office: find leads nearby, assign them to reps and order each day's route.",
   applicationName: "Rounds",
+  // Lets iPhones open the installed app full screen; the manifest does the same for Android.
+  appleWebApp: { capable: true, title: "Rounds", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

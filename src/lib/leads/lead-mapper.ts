@@ -36,10 +36,16 @@ export function isLeadCandidate(place: GooglePlace, office: LatLng, radiusKm: nu
  *
  * @param place - The Places record
  * @param foundBy - Labels of the searches that returned the place
+ * @param workspaceId - The team the lead is added for
  * @returns Data ready for `db.lead.createMany`
  */
-export function toLeadData(place: GooglePlace, foundBy: readonly string[]): Prisma.LeadCreateManyInput {
+export function toLeadData(
+  place: GooglePlace,
+  foundBy: readonly string[],
+  workspaceId: string,
+): Prisma.LeadCreateManyInput {
   return {
+    workspaceId,
     googlePlaceId: place.id,
     name: place.displayName?.text ?? "",
     categories: categoriesFor(foundBy),

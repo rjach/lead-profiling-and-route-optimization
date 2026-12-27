@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { Day, OverviewRoute, OverviewView, PlanSummary, PlanView } from "../types";
 import { loadLeadSummary } from "./leads";
 import { loadPlan, loadPlanSummaries } from "./plans";
+import { loadOffice } from "./workspaces";
 
 /**
  * @param plans - Newest first
@@ -44,17 +45,19 @@ export function nextDayWithStops(plan: PlanView, today: Day): Day | null {
  * @returns Lead and rep counts, the current plan, today's routes, and the
  *   next day's routes when today has no stops
  */
-export async function loadOverview(today: Day): Promise<OverviewView> {
-  const [leads, repCount, activeRepCount, plans] = await Promise.all([
-    loadLeadSummary(),
-    db.salesRep.count(),
-    db.salesRep.count({ where: { active: true } }),
-    loadPlanSummaries(),
+export async function loadOverview(workspaceId: string, today: Day): Promise<OverviewView> {
+  const [leads, repCount, activeRepCount, plans, office] = await Promise.all([
+    loadLeadSummary(workspaceId),
+    db.salesRep.count({ where: { workspaceId } }),
+    db.salesRep.count({ where: { workspaceId, active: true } }),
+    loadPlanSummaries(workspaceId),
+    loadOffice(workspaceId),
   ]);
   const summary = pickCurrentPlan(plans, today);
-  const plan = summary ? await loadPlan(summary.id) : null;
+  const plan = summary ? await loadPlan(workspaceId, summary.id) : null;
   const overview: OverviewView = {
     today,
+    office,
     leads,
     repCount,
     activeRepCount,

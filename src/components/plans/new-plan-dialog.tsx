@@ -21,6 +21,7 @@ import { toast } from "@/components/ui/toaster";
 import { createPlan } from "@/server/plan-actions";
 import type { Day, PlanHorizon, PlanShift, RepView } from "@/server/types";
 import { dayAndMonth, monthAndYear, plural } from "./format";
+import { latestForecast, PlanEstimate, repShare, usePlanForecast } from "./plan-forecast";
 import { RepAvatar } from "./rep-identity";
 
 const DAY_FORMAT = "yyyy-MM-dd";
@@ -61,7 +62,7 @@ export function NewPlanDialog({ reps, open, onOpenChange }: NewPlanDialogProps) 
   const [building, setBuilding] = React.useState(false);
   const activeReps = reps.filter((rep) => rep.active);
   return (
-    // Closing halfway would leave the manager without the plan they asked for.
+    // Closing halfway would leave the admin without the plan they asked for.
     <Dialog open={open} onOpenChange={(next) => (building ? undefined : onOpenChange(next))}>
       {activeReps.length === 0 ? (
         <NoRepsContent hasInactiveReps={reps.length > 0} />
@@ -112,6 +113,10 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
   const days = planDays(start, horizon);
+  // Selected reps stay in list order, so the request does not change when only the click order does.
+  const orderedRepIds = reps.map((rep) => rep.id).filter((id) => repIds.includes(id));
+  const forecastState = usePlanForecast({ startDate: toDay(start), horizon, shift, repIds: orderedRepIds }, !building);
+  const forecast = latestForecast(forecastState);
   const clearError = (field: string) => setErrors((current) => ({ ...current, [field]: "" }));
 
   const toggleRep = (repId: string, checked: boolean) => {
@@ -156,7 +161,7 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
             {building ? (
               <BuildingNote repCount={repIds.length} dayCount={days.length} />
             ) : (
-              <Estimate repCount={repIds.length} dayCount={days.length} shift={shift} />
+              <PlanEstimate state={forecastState} repCount={repIds.length} dayCount={days.length} shift={shift} />
             )}
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -216,6 +221,7 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
                   checked={repIds.includes(rep.id)}
                   onCheckedChange={(checked) => toggleRep(rep.id, checked)}
                   className="w-full items-center rounded-control px-2 py-1.5 transition-colors duration-quick hover:bg-hover"
+                  description={repIds.includes(rep.id) ? repShare(forecast, rep.id) : null}
                   label={
                     <span className="flex items-center gap-2">
                       <RepAvatar rep={rep} size="xs" aria-hidden />
@@ -240,16 +246,6 @@ function Labelled({ label, children }: { label: string; children: React.ReactNod
       <span aria-hidden className="text-small font-medium text-fg">{label}</span>
       {children}
     </div>
-  );
-}
-
-function Estimate({ repCount, dayCount, shift }: { repCount: number; dayCount: number; shift: PlanShift }) {
-  if (repCount === 0) return <p>Pick at least one rep to see what this plan can hold.</p>;
-  const maxVisits = repCount * dayCount * PLAN_RULES_BY_SHIFT[shift].maxStopsPerDay;
-  return (
-    <p>
-      {plural(repCount, "rep")}, {plural(dayCount, "working day")}, up to <span className="font-medium text-fg">{plural(maxVisits, "visit")}</span>
-    </p>
   );
 }
 

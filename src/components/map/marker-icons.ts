@@ -67,3 +67,12 @@ export function createOfficeIcon(): DivIcon {
     tooltipAnchor: [0, -OFFICE_PIN_HEIGHT],
   });
 }
+
+const YOU_SIZE = 18;
+
+/** @returns A dot with a soft pulse, the way phones mark "you are here" */
+export function createYouIcon(): DivIcon {
+  const dot = document.createElement("span");
+  dot.className = "you-dot";
+  return divIcon({ html: dot, className: "you-marker", iconSize: [YOU_SIZE, YOU_SIZE], iconAnchor: [YOU_SIZE / 2, YOU_SIZE / 2] });
+}

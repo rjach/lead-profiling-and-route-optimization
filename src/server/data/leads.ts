@@ -1,4 +1,4 @@
-import { LEAD_SEARCH_RADIUS_KM, OFFICE } from "@/lib/config";
+import { LEAD_SEARCH_RADIUS_KM } from "@/lib/config";
 import { db } from "@/lib/db";
 import {
   countReadyCandidates,
@@ -12,33 +12,41 @@ import { countOpenSearches, type SearchArea } from "@/lib/leads/search-tasks";
 
 import { isObjectId, toDay } from "../dates";
 import { fail, ok, type ActionResult } from "../result";
-import type { LeadDetail, LeadSearchStatus, LeadSummary, LeadView, LeadVisit } from "../types";
+import type { LeadDetail, LeadSearchStatus, LeadSummary, LeadView, LeadVisit, OfficeView } from "../types";
 import { byPointsThenDistance, REMOVED_REP_NAME, summariseLeads, toLeadView } from "./mappers";
+import { loadOffice, NO_OFFICE } from "./workspaces";
 
-const SEARCH_AREA: SearchArea = { office: OFFICE, radiusKm: LEAD_SEARCH_RADIUS_KM };
+function searchAreaAround(office: OfficeView): SearchArea {
+  return { office, radiusKm: LEAD_SEARCH_RADIUS_KM };
+}
 
-/** @returns Every lead with its score and distance, most points first then nearest */
-export async function loadLeads(): Promise<LeadView[]> {
-  const leads = await db.lead.findMany();
-  return leads.map((lead) => toLeadView(lead, OFFICE)).sort(byPointsThenDistance);
+/**
+ * @returns The team's leads with score and distance, most points first then nearest. Empty until the
+ *   team has an office, because distances are measured from it.
+ */
+export async function loadLeads(workspaceId: string): Promise<LeadView[]> {
+  const office = await loadOffice(workspaceId);
+  if (!office) return [];
+  const leads = await db.lead.findMany({ where: { workspaceId } });
+  return leads.map((lead) => toLeadView(lead, office)).sort(byPointsThenDistance);
 }
 
 /** @returns The lead with every stop planned for it, or null when there is no such lead */
-export async function loadLead(id: string): Promise<LeadDetail | null> {
+export async function loadLead(workspaceId: string, id: string): Promise<LeadDetail | null> {
   if (!isObjectId(id)) return null;
-  const lead = await db.lead.findUnique({ where: { id } });
-  if (!lead) return null;
-  return { ...toLeadView(lead, OFFICE), visits: await loadVisits(id) };
+  const [lead, office] = await Promise.all([db.lead.findFirst({ where: { id, workspaceId } }), loadOffice(workspaceId)]);
+  if (!lead || !office) return null;
+  return { ...toLeadView(lead, office), visits: await loadVisits(workspaceId, id) };
 }
 
-async function loadVisits(leadId: string): Promise<LeadVisit[]> {
+async function loadVisits(workspaceId: string, leadId: string): Promise<LeadVisit[]> {
   const routeDays = await db.routeDay.findMany({
-    where: { stops: { some: { leadId } } },
+    where: { workspaceId, stops: { some: { leadId } } },
     include: { plan: { select: { name: true } } },
     orderBy: { date: "asc" },
   });
   const reps = await db.salesRep.findMany({
-    where: { id: { in: [...new Set(routeDays.map((day) => day.repId))] } },
+    where: { workspaceId, id: { in: [...new Set(routeDays.map((day) => day.repId))] } },
     select: { id: true, name: true },
   });
   const repNames = new Map(reps.map((rep) => [rep.id, rep.name]));
@@ -58,15 +66,18 @@ async function loadVisits(leadId: string): Promise<LeadVisit[]> {
 }
 
 /** @returns Lead counts: total, per band, with a phone, with known hours */
-export async function loadLeadSummary(): Promise<LeadSummary> {
-  return summariseLeads(await loadLeads());
+export async function loadLeadSummary(workspaceId: string): Promise<LeadSummary> {
+  return summariseLeads(await loadLeads(workspaceId));
 }
 
 /** @returns How many leads can be added for free, and how many searches are still unrun */
-export async function loadLeadSearchStatus(): Promise<LeadSearchStatus> {
+export async function loadLeadSearchStatus(workspaceId: string): Promise<LeadSearchStatus> {
+  const office = await loadOffice(workspaceId);
+  if (!office) return { readyWithoutSearching: 0, openSearches: 0 };
+  const area = searchAreaAround(office);
   const [readyWithoutSearching, openSearches] = await Promise.all([
-    countReadyCandidates(db, SEARCH_AREA),
-    countOpenSearches(db, SEARCH_AREA),
+    countReadyCandidates(db, area, workspaceId),
+    countOpenSearches(db, area),
   ]);
   return { readyWithoutSearching, openSearches };
 }
@@ -74,10 +85,11 @@ export async function loadLeadSearchStatus(): Promise<LeadSearchStatus> {
 /**
  * Add up to `count` leads, from stored places first and then from new Google searches.
  *
+ * @param workspaceId - The team the leads are added for, searched around its office
  * @param count - A whole number from 1 to MAX_LEADS_PER_REQUEST
  * @returns What was added, or a failure with reason "busy" when a search is already running
  */
-export async function runFindMoreLeads(count: unknown): Promise<ActionResult<FindMoreLeadsResult>> {
+export async function runFindMoreLeads(workspaceId: string, count: unknown): Promise<ActionResult<FindMoreLeadsResult>> {
   const isValidCount =
     typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= MAX_LEADS_PER_REQUEST;
   if (!isValidCount) {
@@ -88,11 +100,14 @@ export async function runFindMoreLeads(count: unknown): Promise<ActionResult<Fin
   if (!apiKey) {
     return fail("Lead search is not set up yet. Ask whoever runs Rounds to add the Google key, then try again.");
   }
+  const office = await loadOffice(workspaceId);
+  if (!office) return fail(NO_OFFICE, "invalid");
   try {
     const result = await findMoreLeads(count, {
       db,
       places: createGooglePlacesClient(apiKey),
-      area: SEARCH_AREA,
+      area: searchAreaAround(office),
+      workspaceId,
     });
     if (result.stoppedBecause === "search_failed" && result.added === 0) {
       console.error("Find more leads failed:", result.error);

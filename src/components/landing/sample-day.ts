@@ -1,4 +1,4 @@
-import { LEAD_SEARCH_RADIUS_KM, MORNING_PLAN_RULES, OFFICE } from "@/lib/config";
+import { LEAD_SEARCH_RADIUS_KM, MORNING_PLAN_RULES, SAMPLE_OFFICE } from "@/lib/config";
 import { bestOrder, createRouteContext, timeRoute, withScore } from "@/lib/engine";
 import type { Band, EngineLead, ProductCategory } from "@/lib/engine/types";
 import { mulberry32 } from "@/lib/engine/random";
@@ -76,7 +76,7 @@ export type SampleDay = {
 };
 
 function toEngineLead(spec: SampleSpec): EngineLead {
-  const point = pointAtOffsetKm(OFFICE, spec);
+  const point = pointAtOffsetKm(SAMPLE_OFFICE, spec);
   return {
     id: spec.id,
     name: spec.trade,
@@ -115,7 +115,7 @@ function backgroundLeads(): SampleDay["background"] {
  */
 export function buildSampleDay(): SampleDay {
   const leads = SAMPLE_LEADS.map((spec) => withScore(toEngineLead(spec)));
-  const ctx = createRouteContext({ leads, office: OFFICE, rules: MORNING_PLAN_RULES });
+  const ctx = createRouteContext({ leads, office: SAMPLE_OFFICE, rules: MORNING_PLAN_RULES });
   const ordered = bestOrder(leads, SAMPLE_DATE, ctx);
   const route = ordered ? timeRoute(ordered, SAMPLE_DATE, ctx) : null;
   if (!ordered || !route) throw new Error("The landing page's sample morning no longer fits the morning rules.");
@@ -125,7 +125,7 @@ export function buildSampleDay(): SampleDay {
     const lead = ordered[index];
     const spec = specById.get(lead.id)!;
     return {
-      ...offsetKm(OFFICE, lead),
+      ...offsetKm(SAMPLE_OFFICE, lead),
       id: lead.id,
       order: stop.order,
       trade: spec.trade,

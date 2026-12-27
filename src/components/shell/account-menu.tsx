@@ -1,22 +1,47 @@
 "use client";
 
 import * as React from "react";
-import { ChevronsUpDown, LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, ChevronsUpDown, LogOut, Smartphone } from "lucide-react";
 import type { SessionUser } from "@/lib/auth/config";
+import { ROLE_LABELS } from "@/lib/auth/roles";
 import { signOutAction } from "@/server/auth-actions";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/components/ui/cn";
-import { Menu, MenuContent, MenuGroup, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuContent, MenuGroup, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { REP_COLORS } from "@/components/ui/rep-colors";
 import { toast } from "@/components/ui/toaster";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useShellStore } from "./shell-store";
 
-const UserContext = React.createContext<Promise<SessionUser | null> | null>(null);
+type SessionReads = { user: Promise<SessionUser | null>; unread: Promise<number> };
 
-/** Hands the session read started in the app layout to the sidebar without blocking the page. */
-export function UserProvider({ userPromise, children }: { userPromise: Promise<SessionUser | null>; children: React.ReactNode }) {
-  return <UserContext value={userPromise}>{children}</UserContext>;
+const UserContext = React.createContext<SessionReads | null>(null);
+const NO_USER: Promise<SessionUser | null> = Promise.resolve(null);
+const NO_UNREAD: Promise<number> = Promise.resolve(0);
+
+/** Hands the session reads started in the app layout to the shell without blocking the page. */
+export function UserProvider({
+  userPromise,
+  unreadPromise,
+  children,
+}: {
+  userPromise: Promise<SessionUser | null>;
+  unreadPromise: Promise<number>;
+  children: React.ReactNode;
+}) {
+  const value = React.useMemo(() => ({ user: userPromise, unread: unreadPromise }), [userPromise, unreadPromise]);
+  return <UserContext value={value}>{children}</UserContext>;
+}
+
+/** The signed-in person. Suspends until the session read arrives, so call it inside `<Suspense>`. */
+export function useSessionUser(): SessionUser | null {
+  return React.use(React.use(UserContext)?.user ?? NO_USER);
+}
+
+/** Unread messages in the person's inbox. Suspends like `useSessionUser`. */
+export function useUnreadCount(): number {
+  return React.use(React.use(UserContext)?.unread ?? NO_UNREAD);
 }
 
 /** A stable palette colour per person, so their avatar looks the same on every device. */
@@ -46,6 +71,7 @@ function AccountRow({ user, variant, rowClassName }: AccountMenuProps & { user: 
   const collapsed = useShellStore((state) => state.sidebarCollapsed);
   const isRail = variant === "desktop" && collapsed;
   const [signingOut, setSigningOut] = React.useState(false);
+  const router = useRouter();
 
   return (
     <Menu>
@@ -64,7 +90,21 @@ function AccountRow({ user, variant, rowClassName }: AccountMenuProps & { user: 
         </MenuTrigger>
       </Tooltip>
       <MenuContent side={isRail ? "right" : "top"} align={isRail ? "end" : "start"} className="min-w-56">
-        <MenuGroup label={<span className="block truncate font-normal">{user.email}</span>}>
+        <MenuGroup
+          label={
+            <span className="flex flex-col font-normal">
+              <span className="truncate">{user.email}</span>
+              <span className="text-fg-3">{ROLE_LABELS[user.role]}</span>
+            </span>
+          }
+        >
+          <MenuItem icon={<Bell aria-hidden />} onClick={() => router.push("/notifications")}>
+            Notifications
+          </MenuItem>
+          <MenuItem icon={<Smartphone aria-hidden />} onClick={() => router.push("/notifications#phone")}>
+            Use on your phone
+          </MenuItem>
+          <MenuSeparator />
           <MenuItem
             icon={<LogOut aria-hidden />}
             disabled={signingOut}
@@ -82,8 +122,7 @@ function AccountRow({ user, variant, rowClassName }: AccountMenuProps & { user: 
 }
 
 function AccountFromContext(props: AccountMenuProps) {
-  const promise = React.use(UserContext);
-  const user = promise ? React.use(promise) : null;
+  const user = useSessionUser();
   return user ? <AccountRow user={user} {...props} /> : null;
 }
 

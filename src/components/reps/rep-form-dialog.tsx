@@ -8,26 +8,21 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { getRepColor, type RepColorId } from "@/components/ui/rep-colors";
 import { toast } from "@/components/ui/toaster";
-import { createRep, updateRep } from "@/server/rep-actions";
-import type { ActionResult } from "@/server/result";
-import type { RepInput, RepView } from "@/server/types";
+import { updateRep } from "@/server/rep-actions";
+import type { RepView } from "@/server/types";
 import { firstFreeColorId, repColorIdFromHex } from "./rep-color-id";
 
 type FieldErrors = Record<string, string>;
 
 const UNREACHABLE = "We could not reach the server. Check your connection and try again.";
 
-function saveRep(rep: RepView | null, input: RepInput): Promise<ActionResult<unknown>> {
-  return rep ? updateRep(rep.id, input) : createRep(input);
-}
-
 function focusFirstInvalid(form: HTMLFormElement | null) {
   form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 }
 
 interface RepFormProps {
-  /** The rep being edited, or null when adding one. */
-  rep: RepView | null;
+  /** The rep being edited. New reps join by accepting an invite. */
+  rep: RepView;
   usedColorIds: readonly RepColorId[];
   onSaved: () => void;
 }
@@ -38,10 +33,10 @@ function RepForm({ rep, usedColorIds, onSaved }: RepFormProps) {
   const colorLabelId = React.useId();
   const formRef = React.useRef<HTMLFormElement>(null);
   const nameRef = React.useRef<HTMLInputElement>(null);
-  const [name, setName] = React.useState(rep?.name ?? "");
-  const [phone, setPhone] = React.useState(rep?.phone ?? "");
+  const [name, setName] = React.useState(rep.name);
+  const [phone, setPhone] = React.useState(rep.phone ?? "");
   const [colorId, setColorId] = React.useState<RepColorId>(
-    () => (rep ? repColorIdFromHex(rep.color) : null) ?? firstFreeColorId(usedColorIds),
+    () => repColorIdFromHex(rep.color) ?? firstFreeColorId(usedColorIds),
   );
   const [errors, setErrors] = React.useState<FieldErrors>({});
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -59,13 +54,13 @@ function RepForm({ rep, usedColorIds, onSaved }: RepFormProps) {
     setSaving(true);
     setFormError(null);
     try {
-      const result = await saveRep(rep, { name, phone, color: getRepColor(colorId).hex });
+      const result = await updateRep(rep.id, { name, phone, color: getRepColor(colorId).hex });
       if (!result.ok) {
         setErrors(result.fieldErrors ?? {});
         setFormError(result.fieldErrors ? null : result.error);
         return;
       }
-      toast.success(rep ? `${name.trim()} saved` : `${name.trim()} added`);
+      toast.success(`${name.trim()} saved`);
       onSaved();
     } catch {
       setFormError(UNREACHABLE);
@@ -78,12 +73,12 @@ function RepForm({ rep, usedColorIds, onSaved }: RepFormProps) {
     <DialogContent
       // Without this the close button, which comes first in the dialog, takes the focus.
       initialFocus={nameRef}
-      title={rep ? `Edit ${rep.name}` : "Add rep"}
+      title={`Edit ${rep.name}`}
       footer={
         <>
           <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
           <Button type="submit" form={formId} variant="primary" loading={saving}>
-            {rep ? "Save rep" : "Add rep"}
+            Save rep
           </Button>
         </>
       }
@@ -148,20 +143,19 @@ function RepForm({ rep, usedColorIds, onSaved }: RepFormProps) {
 export interface RepFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The rep to edit. Null adds a new one. */
-  rep: RepView | null;
+  rep: RepView;
   /** The whole team, to mark the colours that are taken. */
   reps: readonly RepView[];
 }
 
-/** Adds a rep or edits one. */
+/** Edits a rep's name, phone and colour. */
 export function RepFormDialog({ open, onOpenChange, rep, reps }: RepFormDialogProps) {
   const usedColorIds = reps
-    .filter((other) => other.id !== rep?.id)
+    .filter((other) => other.id !== rep.id)
     .flatMap((other) => repColorIdFromHex(other.color) ?? []);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <RepForm key={rep?.id ?? "new"} rep={rep} usedColorIds={usedColorIds} onSaved={() => onOpenChange(false)} />
+      <RepForm key={rep.id} rep={rep} usedColorIds={usedColorIds} onSaved={() => onOpenChange(false)} />
     </Dialog>
   );
 }

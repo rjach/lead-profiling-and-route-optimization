@@ -1,12 +1,13 @@
 import type { Plan, RouteDay } from "@prisma/client";
 
-import { OFFICE, PLAN_RULES_BY_SHIFT } from "@/lib/config";
+import { PLAN_RULES_BY_SHIFT } from "@/lib/config";
 import { db } from "@/lib/db";
-import { buildPlan, repCountCurve, workingDays, type RepCurvePoint } from "@/lib/engine";
+import { buildPlan, forecastPlan, repCountCurve, workingDays, type RepCurvePoint } from "@/lib/engine";
 
+import { actsFor, NOT_YOUR_ROUTE, type Actor } from "../access";
 import { isObjectId, officeToday, toDay } from "../dates";
-import { fail, failFromZod, ok, type ActionResult } from "../result";
-import type { Day, PlanSummary, PlanView, ReplanResult, StopStatusResult, VisitStatus } from "../types";
+import { fail, failFromZod, forbidden, ok, type ActionResult } from "../result";
+import type { Day, PlanForecast, PlanSummary, PlanView, ReplanResult, StopStatusResult, VisitStatus } from "../types";
 import { openFollowUpLeadIds } from "./follow-ups";
 import { roundKm, toEngineLead, toPlanLead } from "./mappers";
 import {
@@ -20,13 +21,14 @@ import {
   toRouteDayView,
 } from "./plan-logic";
 import { planRemaining, splitForReplan, type RebuiltDay } from "./replan";
+import { loadOffice, NO_OFFICE } from "./workspaces";
 
 const MISSING_PLAN = "That plan no longer exists. Go back to the plan list to see the current plans.";
 const MISSING_STOP = "That visit is no longer on this route. Refresh the page to see the current route.";
 
 /** Leads the engine may plan. One with a follow-up is already booked by its rep, so it gets no second visit. */
-async function loadPlannableLeads() {
-  return db.lead.findMany({ where: { id: { notIn: await openFollowUpLeadIds() } } });
+async function loadPlannableLeads(workspaceId: string) {
+  return db.lead.findMany({ where: { workspaceId, id: { notIn: await openFollowUpLeadIds(workspaceId) } } });
 }
 
 type PlanWithDays = Plan & { routeDays: RouteDay[] };
@@ -34,12 +36,12 @@ type PlanWithDays = Plan & { routeDays: RouteDay[] };
 const statusesOf = (routeDays: { stops: { status: VisitStatus }[] }[]) =>
   routeDays.flatMap((day) => day.stops.map((stop) => stop.status));
 
-/** @returns Every plan as a list row, newest first */
-export async function loadPlanSummaries(): Promise<PlanSummary[]> {
+/** @returns The team's plans as list rows, newest first */
+export async function loadPlanSummaries(workspaceId: string): Promise<PlanSummary[]> {
   const [plans, routeDays, reps] = await Promise.all([
-    db.plan.findMany({ orderBy: { createdAt: "desc" } }),
-    db.routeDay.findMany({ select: { planId: true, stops: { select: { status: true } } } }),
-    db.salesRep.findMany(),
+    db.plan.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" } }),
+    db.routeDay.findMany({ where: { workspaceId }, select: { planId: true, stops: { select: { status: true } } } }),
+    db.salesRep.findMany({ where: { workspaceId } }),
   ]);
   const repsById = new Map(reps.map((rep) => [rep.id, rep]));
   return plans.map((plan) =>
@@ -48,9 +50,9 @@ export async function loadPlanSummaries(): Promise<PlanSummary[]> {
 }
 
 /** @returns The plan with its routes, reps, leads, backlog and per-rep totals, or null when there is no such plan */
-export async function loadPlan(id: string): Promise<PlanView | null> {
+export async function loadPlan(workspaceId: string, id: string): Promise<PlanView | null> {
   if (!isObjectId(id)) return null;
-  const plan = await db.plan.findUnique({ where: { id }, include: { routeDays: true } });
+  const plan = await db.plan.findFirst({ where: { id, workspaceId }, include: { routeDays: true } });
   if (!plan) return null;
 
   const repOrder = new Map(plan.repIds.map((repId, index) => [repId, index]));
@@ -62,8 +64,8 @@ export async function loadPlan(id: string): Promise<PlanView | null> {
     ...plan.backlog.map((item) => item.leadId),
   ]);
   const [reps, leads] = await Promise.all([
-    db.salesRep.findMany({ where: { id: { in: plan.repIds } } }),
-    db.lead.findMany({ where: { id: { in: [...leadIds] } } }),
+    db.salesRep.findMany({ where: { workspaceId, id: { in: plan.repIds } } }),
+    db.lead.findMany({ where: { workspaceId, id: { in: [...leadIds] } } }),
   ]);
   const repsById = new Map(reps.map((rep) => [rep.id, rep]));
   const leadsById = new Map(leads.map((lead) => [lead.id, lead]));
@@ -89,6 +91,7 @@ export async function loadPlan(id: string): Promise<PlanView | null> {
  * @returns The new plan's id, or field errors
  */
 export async function createPlan(
+  workspaceId: string,
   input: unknown,
   options: { today?: Day } = {},
 ): Promise<ActionResult<{ id: string }>> {
@@ -96,13 +99,15 @@ export async function createPlan(
   if (!parsed.ok) return parsed;
   const { name, startDate, horizon, shift } = parsed.data;
 
-  const [reps, leads] = await Promise.all([
+  const [reps, leads, office] = await Promise.all([
     db.salesRep.findMany({
-      where: { id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
+      where: { workspaceId, id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
       orderBy: { createdAt: "asc" },
     }),
-    loadPlannableLeads(),
+    loadPlannableLeads(workspaceId),
+    loadOffice(workspaceId),
   ]);
+  if (!office) return fail(NO_OFFICE, "invalid");
   if (reps.length === 0) {
     const message = "Pick at least one active rep. Reps that are switched off cannot be planned.";
     return fail(message, "invalid", { repIds: message });
@@ -113,7 +118,6 @@ export async function createPlan(
 
   const dates = workingDays(startDate, horizon);
   const rules = PLAN_RULES_BY_SHIFT[shift];
-  const office = { name: OFFICE.name, lat: OFFICE.lat, lng: OFFICE.lng };
   const result = buildPlan({
     leads: leads.map(toEngineLead),
     reps: reps.map((rep) => ({ id: rep.id })),
@@ -124,6 +128,7 @@ export async function createPlan(
 
   const plan = await db.plan.create({
     data: {
+      workspaceId,
       name: name ?? defaultPlanName(horizon, dates),
       startDate,
       horizon,
@@ -138,6 +143,7 @@ export async function createPlan(
     await db.routeDay.createMany({
       data: result.routeDays.map((day) => ({
         planId: plan.id,
+        workspaceId,
         repId: day.repId,
         date: day.date,
         stops: day.stops,
@@ -153,24 +159,71 @@ export async function createPlan(
   return ok({ id: plan.id });
 }
 
-/** Delete a plan and its routes. */
-export async function deletePlan(id: unknown): Promise<ActionResult<{ id: string }>> {
+/**
+ * What a plan with these settings would give the team, worked out without saving anything, so the
+ * manager sees the workload and how long covering every lead takes before assigning it.
+ *
+ * @param input - The same fields as `createPlan`; the name is ignored
+ * @returns The forecast, or field errors keyed like `createPlan`'s
+ */
+export async function forecastNewPlan(
+  workspaceId: string,
+  input: unknown,
+  options: { today?: Day } = {},
+): Promise<ActionResult<PlanForecast>> {
+  const parsed = parseCreatePlan(input, options.today ?? officeToday());
+  if (!parsed.ok) return parsed;
+  const { startDate, horizon, shift } = parsed.data;
+  const [reps, leads, office] = await Promise.all([
+    db.salesRep.findMany({
+      where: { workspaceId, id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
+      orderBy: { createdAt: "asc" },
+      select: { id: true },
+    }),
+    loadPlannableLeads(workspaceId),
+    loadOffice(workspaceId),
+  ]);
+  if (!office) return fail(NO_OFFICE, "invalid");
+  if (reps.length === 0) return fail("Pick at least one active rep to see the forecast.", "invalid");
+  const forecast = forecastPlan({
+    leads: leads.map(toEngineLead),
+    reps,
+    dates: workingDays(startDate, horizon),
+    office,
+    rules: PLAN_RULES_BY_SHIFT[shift],
+  });
+  return ok({ ...forecast, finishesOn: forecast.finishesOn ? toDay(forecast.finishesOn) : null });
+}
+
+/**
+ * Delete a plan and its routes.
+ *
+ * @returns The plan's id, plus its name and reps so they can be told
+ */
+export async function deletePlan(
+  workspaceId: string,
+  id: unknown,
+): Promise<ActionResult<{ id: string; name: string; repIds: string[] }>> {
   if (!isObjectId(id)) return fail(MISSING_PLAN, "not_found");
-  const plan = await db.plan.findUnique({ where: { id }, select: { id: true } });
+  const plan = await db.plan.findFirst({ where: { id, workspaceId }, select: { id: true, name: true, repIds: true } });
   if (!plan) return fail(MISSING_PLAN, "not_found");
   await db.plan.delete({ where: { id } });
-  return ok({ id });
+  return ok({ id, name: plan.name, repIds: plan.repIds });
 }
 
 /** Give a plan a new name. */
-export async function renamePlan(id: unknown, name: unknown): Promise<ActionResult<{ id: string; name: string }>> {
+export async function renamePlan(
+  workspaceId: string,
+  id: unknown,
+  name: unknown,
+): Promise<ActionResult<{ id: string; name: string }>> {
   const parsed = planNameSchema.safeParse(name);
   if (!parsed.success) {
     const message = parsed.error.issues[0].message;
     return fail(message, "invalid", { name: message });
   }
   if (!isObjectId(id)) return fail(MISSING_PLAN, "not_found");
-  const changed = await db.plan.updateMany({ where: { id }, data: { name: parsed.data } });
+  const changed = await db.plan.updateMany({ where: { id, workspaceId }, data: { name: parsed.data } });
   return changed.count === 0 ? fail(MISSING_PLAN, "not_found") : ok({ id, name: parsed.data });
 }
 
@@ -178,24 +231,29 @@ export async function renamePlan(id: unknown, name: unknown): Promise<ActionResu
  * Record how a visit went.
  *
  * @param input - See `SetStopStatusInput`. Leaving `note` out keeps the note already there.
- * @returns The stop as saved, with its plan id
+ * @param actor - Who is recording it. A rep may only record stops on their own routes.
+ * @returns The stop as saved, with its plan id, and whether this change finished the rep's day
  */
-export async function setStopStatus(input: unknown): Promise<ActionResult<StopStatusResult>> {
+export async function setStopStatus(input: unknown, actor: Actor): Promise<ActionResult<StopStatusResult>> {
   const parsed = setStopStatusSchema.safeParse(input);
   if (!parsed.success) return failFromZod(parsed.error);
   const { routeDayId, leadId, status, note } = parsed.data;
   if (!isObjectId(routeDayId) || !isObjectId(leadId)) return fail(MISSING_STOP, "not_found");
 
-  const routeDay = await db.routeDay.findUnique({ where: { id: routeDayId } });
+  const routeDay = await db.routeDay.findFirst({ where: { id: routeDayId, workspaceId: actor.workspaceId } });
   const stop = routeDay?.stops.find((each) => each.leadId === leadId);
   if (!routeDay || !stop) return fail(MISSING_STOP, "not_found");
+  if (!actsFor(actor, routeDay.repId)) return forbidden(NOT_YOUR_ROUTE);
 
   const savedNote = note === undefined ? (stop.note ?? null) : note;
   await db.routeDay.update({
     where: { id: routeDayId },
     data: { stops: { updateMany: { where: { leadId }, data: { status, note: savedNote } } } },
   });
-  return ok({ planId: routeDay.planId, routeDayId, leadId, status, note: savedNote });
+  // The day is finished when this change recorded its last open stop.
+  const othersOpen = routeDay.stops.some((each) => each.leadId !== leadId && each.status === "PLANNED");
+  const dayComplete = stop.status === "PLANNED" && status !== "PLANNED" && !othersOpen;
+  return ok({ planId: routeDay.planId, routeDayId, leadId, status, note: savedNote, dayComplete });
 }
 
 const visitOrder = (stops: { leadId: string }[]) => stops.map((stop) => stop.leadId).join(",");
@@ -220,11 +278,12 @@ function withNewRoute(stored: RouteDay, { stops, totals }: RebuiltDay): RouteDay
  * @returns How many open visits moved to another rep or day, and how many leads gained a visit
  */
 export async function replanRemaining(
+  workspaceId: string,
   planId: unknown,
   options: { today?: Day; timeBudgetMs?: number } = {},
 ): Promise<ActionResult<ReplanResult>> {
   if (!isObjectId(planId)) return fail(MISSING_PLAN, "not_found");
-  const plan: PlanWithDays | null = await db.plan.findUnique({ where: { id: planId }, include: { routeDays: true } });
+  const plan: PlanWithDays | null = await db.plan.findFirst({ where: { id: planId, workspaceId }, include: { routeDays: true } });
   if (!plan) return fail(MISSING_PLAN, "not_found");
 
   const today = options.today ?? officeToday();
@@ -233,8 +292,8 @@ export async function replanRemaining(
     return fail("Every day of this plan has passed or is under way, so there is nothing left to plan. Make a new plan instead.", "invalid");
   }
   const [activeReps, leads] = await Promise.all([
-    db.salesRep.findMany({ where: { id: { in: plan.repIds }, active: true }, select: { id: true } }),
-    loadPlannableLeads(),
+    db.salesRep.findMany({ where: { workspaceId, id: { in: plan.repIds }, active: true }, select: { id: true } }),
+    loadPlannableLeads(workspaceId),
   ]);
   const activeIds = new Set(activeReps.map((rep) => rep.id));
   if (activeIds.size === 0) {
@@ -277,18 +336,42 @@ export async function replanRemaining(
 }
 
 /**
+ * The plan a rep's home screen opens: the one running today, else the next one to start, else the
+ * newest one they were on.
+ *
+ * @param today - Today at the office
+ * @returns The plan's id, or null when the rep is on no plan
+ */
+export async function findRepPlanId(repId: string, today: Day): Promise<string | null> {
+  if (!isObjectId(repId)) return null;
+  const plans = await db.plan.findMany({
+    where: { repIds: { has: repId } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, startDate: true, horizon: true },
+  });
+  const spans = plans.map((plan) => {
+    const days = workingDays(plan.startDate, plan.horizon).map(toDay);
+    return { id: plan.id, first: days[0] ?? toDay(plan.startDate), last: days[days.length - 1] ?? toDay(plan.startDate) };
+  });
+  const running = spans.find((span) => span.first <= today && today <= span.last);
+  if (running) return running.id;
+  const upcoming = spans.filter((span) => span.first > today).sort((a, b) => a.first.localeCompare(b.first))[0];
+  return upcoming?.id ?? spans[0]?.id ?? null;
+}
+
+/**
  * What each extra rep would buy on this plan's dates and rules, over the leads stored now.
  *
  * @returns One point per team size from 1 to 6, or an empty list when there is no such plan
  */
-export async function loadRepCurve(planId: string): Promise<RepCurvePoint[]> {
+export async function loadRepCurve(workspaceId: string, planId: string): Promise<RepCurvePoint[]> {
   if (!isObjectId(planId)) return [];
-  const plan = await db.plan.findUnique({
-    where: { id: planId },
+  const plan = await db.plan.findFirst({
+    where: { id: planId, workspaceId },
     select: { startDate: true, horizon: true, office: true, rules: true },
   });
   if (!plan) return [];
-  const leads = await db.lead.findMany();
+  const leads = await db.lead.findMany({ where: { workspaceId } });
   return repCountCurve({
     leads: leads.map(toEngineLead),
     dates: workingDays(plan.startDate, plan.horizon),

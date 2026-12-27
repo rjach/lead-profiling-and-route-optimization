@@ -224,6 +224,17 @@ export function RouteMap({ day, className }: { day: SampleDay; className?: strin
             <StopMarker key={stop.id} stop={stop} delay={delays[index]} focused={stop.id === focusedId} />
           ))}
 
+          <g className="route-arrow pointer-events-none" aria-hidden="true">
+            <path
+              d="M-6 -4.5 L3 0 L-6 4.5 L-3 0 Z"
+              className="fill-accent stroke-bg"
+              strokeWidth={2}
+              strokeLinejoin="round"
+              paintOrder="stroke"
+            />
+            <animateMotion path={path} dur="9s" repeatCount="indefinite" rotate="auto" calcMode="paced" />
+          </g>
+
           <Compass x={HALF - 44} y={-HALF + 44} />
         </svg>
         <Callout stop={focused} />

@@ -9,6 +9,7 @@ import { StopItem } from "./stop-item";
 import { TimelineRow } from "./timeline-row";
 
 interface DayTimelineProps {
+  canSchedule?: boolean;
   day: ItineraryDay;
   itinerary: Itinerary;
   selectedLeadId: string | null;
@@ -41,13 +42,14 @@ function OfficeRow({ time, text, isLast }: { time: string; text: string; isLast?
 }
 
 /** The day in driving order, from leaving the office to being back. */
-export function DayTimeline({ day, itinerary, selectedLeadId, onSelect, onRecord, onSaveNote }: DayTimelineProps) {
+export function DayTimeline({ day, itinerary, selectedLeadId, onSelect, onRecord, onSaveNote, canSchedule = true }: DayTimelineProps) {
   const nextLeadId = day.stops.find((stop) => stop.status === "PLANNED")?.leadId;
   return (
     <ol aria-label="Stops in order" className="flex flex-col">
       <OfficeRow time={itinerary.shiftStart} text="Leave the office" />
       {day.stops.map((stop) => (
         <StopItem
+          canSchedule={canSchedule}
           key={stop.leadId}
           id={stopElementId(stop.leadId)}
           stop={stop}

@@ -23,10 +23,10 @@ function StopSkeleton() {
 }
 
 /** The itinerary's own shape while the plan loads. */
-export function ItinerarySkeleton() {
+export function ItinerarySkeleton({ title = "Itinerary" }: { title?: string }) {
   return (
     <>
-      <PageHeader title="Itinerary" />
+      <PageHeader title={title} />
       <PageContent className="p-0 md:px-0" aria-busy>
         <p role="status" className="sr-only">
           Loading the route

@@ -1,0 +1,20 @@
+# Render Blueprint for the Rounds live service (the WebSocket server only).
+# The Next.js app is deployed separately, for example on Vercel.
+# Secrets are not stored here: Render asks for them when the Blueprint is created.
+services:
+  - type: web
+    name: rounds-live
+    runtime: node
+    plan: free
+    rootDir: live-server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      # Same value as LIVE_SECRET on the app (32+ characters).
+      - key: LIVE_SECRET
+        sync: false
+      # Address of the app, like https://rounds.vercel.app (comma separated for more).
+      - key: ALLOWED_ORIGINS
+        sync: false

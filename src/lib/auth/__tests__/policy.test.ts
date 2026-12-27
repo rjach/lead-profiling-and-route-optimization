@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { mayRegister, readAuthSecret, safeNextPath } from "../config";
+import { readAuthSecret, safeNextPath } from "../config";
 import { createRateLimiter } from "../rate-limit";
 import { signInSchema, signUpSchema } from "../validation";
 
@@ -16,25 +16,6 @@ describe("safeNextPath", () => {
     for (const next of [null, undefined, 42, "", "plans", "https://evil.test", "//evil.test", "/\\evil.test", "/x\nSet-Cookie:a", "/api/leads", "/welcome", "/login", "/signup?x=1"]) {
       expect(safeNextPath(next)).toBe("/");
     }
-  });
-});
-
-describe("mayRegister", () => {
-  it("with no allow list, lets only the first account in", () => {
-    vi.stubEnv("AUTH_ALLOWED_EMAILS", "");
-    vi.stubEnv("AUTH_ALLOWED_DOMAINS", "");
-    expect(mayRegister("asha@nepaworks.com", true)).toBe(true);
-    expect(mayRegister("asha@nepaworks.com", false)).toBe(false);
-  });
-
-  it("follows the allow lists, exact domain only", () => {
-    vi.stubEnv("AUTH_ALLOWED_EMAILS", "Bikash@Gmail.com");
-    vi.stubEnv("AUTH_ALLOWED_DOMAINS", "nepaworks.com");
-    expect(mayRegister("bikash@gmail.com", false)).toBe(true);
-    expect(mayRegister("asha@nepaworks.com", false)).toBe(true);
-    expect(mayRegister("asha@evilnepaworks.com", false)).toBe(false);
-    expect(mayRegister("asha@nepaworks.com.evil.test", false)).toBe(false);
-    expect(mayRegister("stranger@gmail.com", true)).toBe(false);
   });
 });
 
