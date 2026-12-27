@@ -1,5 +1,7 @@
 import type { ZodError } from "zod";
 
+import { getSessionUser } from "./session";
+
 /**
  * Why an action did not go through, for screens that react differently to each:
  * "invalid" input, a "busy" lead search, a record that is "not_found", or
@@ -36,6 +38,7 @@ export function fail(
   return { ok: false, error, reason, ...(fieldErrors ? { fieldErrors } : {}) };
 }
 
+const SIGNED_OUT_ERROR = "Your session has ended. Sign in again, then retry.";
 const FORM_ERROR = "Some details need fixing. Check the marked fields and try again.";
 
 /**
@@ -60,6 +63,8 @@ export function failFromZod(error: ZodError): Failure {
  * @param task - What was being done, to finish "We could not ...", e.g. "save the rep"
  */
 export async function attempt<T>(task: string, work: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  // Every server action runs through here, so this one check keeps all of them behind sign-in.
+  if (!(await getSessionUser())) return fail(SIGNED_OUT_ERROR);
   try {
     return await work();
   } catch (error) {

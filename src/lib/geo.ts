@@ -81,3 +81,16 @@ export function distanceToCellKm(point: LatLng, cell: MapCell): number {
   };
   return distanceKm(point, nearest);
 }
+
+/**
+ * The point at a grid offset from an origin. The inverse of `offsetKm`.
+ *
+ * @param origin - The reference point, normally the office
+ * @param offset - Km east and km north of the origin
+ */
+export function pointAtOffsetKm(origin: LatLng, offset: { eastKm: number; northKm: number }): LatLng {
+  return {
+    lat: origin.lat + offset.northKm / KM_PER_DEGREE_LAT,
+    lng: origin.lng + offset.eastKm / kmPerDegreeLng(origin.lat),
+  };
+}

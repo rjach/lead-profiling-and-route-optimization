@@ -7,6 +7,7 @@ import { PanelLeft, Search } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
+import { AccountMenu } from "./account-menu";
 import { RoundsMark } from "./logo";
 import { NAV_ITEMS, isNavItemActive } from "./nav";
 import { useShellStore } from "./shell-store";
@@ -118,6 +119,7 @@ export function SidebarBody({ variant, onNavigate }: SidebarBodyProps) {
       </nav>
 
       <div className="flex shrink-0 flex-col gap-0.5 pb-2">
+        <AccountMenu variant={variant} rowClassName={cn(rowClass, touch)} />
         <Tooltip content="Switch theme" side="right" sideOffset={10} disabled={!isRail}>
           <button type="button" onClick={toggleTheme} className={cn(rowClass, touch)}>
             <ThemeIcon className="flex size-4 shrink-0 text-fg-3 group-hover/row:text-fg-2" />

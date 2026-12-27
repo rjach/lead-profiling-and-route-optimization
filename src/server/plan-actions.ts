@@ -6,6 +6,7 @@ import { CACHE_TAGS, planTag } from "./cache-tags";
 import * as plans from "./data/plans";
 import { loadRoadPath } from "./data/road-path";
 import { attempt, type ActionResult } from "./result";
+import { requireSessionUser } from "./session";
 import type { CreatePlanInput, ReplanResult, RoadPath, SetStopStatusInput, StopStatusResult } from "./types";
 
 function refreshPlan(planId: string): void {
@@ -74,5 +75,6 @@ export async function replanRemaining(planId: string): Promise<ActionResult<Repl
  * Changes nothing a screen shows, so no cache tag is updated.
  */
 export async function loadRoadPathAction(routeDayId: string): Promise<RoadPath> {
+  await requireSessionUser();
   return loadRoadPath(routeDayId);
 }

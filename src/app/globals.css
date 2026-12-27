@@ -241,6 +241,17 @@ html[data-sidebar="rail"] {
   --text-display--line-height: 2.25rem;
   --text-display--letter-spacing: -0.022em;
 
+  /* Landing scale: the marketing page speaks louder than the app, fluid between phone and desktop. */
+  --text-hero: clamp(2.5rem, 1.55rem + 3.9vw, 4.25rem);
+  --text-hero--line-height: 1.02;
+  --text-hero--letter-spacing: -0.038em;
+  --text-section: clamp(1.75rem, 1.3rem + 1.75vw, 2.625rem);
+  --text-section--line-height: 1.08;
+  --text-section--letter-spacing: -0.03em;
+  --text-lede: 1.125rem;
+  --text-lede--line-height: 1.75rem;
+  --text-lede--letter-spacing: -0.011em;
+
   --radius-inner: 6px;
   --radius-control: 8px;
   --radius-pop: 10px;
@@ -520,5 +531,63 @@ html[data-shell-instant] .shell-label {
   }
   html {
     scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Landing page. The route is drawn once on arrival: the line traces from the office, each stop
+ * lands as the line reaches it. Reduced motion shows the finished route at once.
+ */
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes stop-land {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.route-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: route-draw 1800ms var(--ease-in-out) 300ms forwards;
+}
+.stop-land {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: stop-land 380ms var(--ease-out) forwards;
+}
+.rise-in {
+  opacity: 0;
+  animation: rise-in 600ms var(--ease-out) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-draw,
+  .stop-land,
+  .rise-in {
+    animation: none;
+    opacity: 1;
+    stroke-dashoffset: 0;
+    transform: none;
   }
 }

@@ -6,6 +6,7 @@ import { findMoreLeads, MAX_LEADS_PER_REQUEST } from "@/lib/leads/find-more-lead
 import { createGooglePlacesClient } from "@/lib/leads/google-places";
 import { LeadSearchBusyError } from "@/lib/leads/search-lock";
 import { CACHE_TAGS } from "@/server/cache-tags";
+import { getSessionUser } from "@/server/session";
 
 // A request can make up to 25 Google calls in a row, which takes longer than the default limit.
 export const maxDuration = 120;
@@ -24,6 +25,7 @@ function parseCount(body: unknown): number | null {
  * Responds with how many were added, the new total and why the search stopped.
  */
 export async function POST(request: Request): Promise<Response> {
+  if (!(await getSessionUser())) return Response.json({ error: "Sign in to Rounds to continue." }, { status: 401 });
   const count = parseCount(await request.json().catch(() => null));
   if (count === null) {
     return Response.json(

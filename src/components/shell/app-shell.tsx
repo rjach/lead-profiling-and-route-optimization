@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import type { SessionUser } from "@/lib/auth/config";
+import { UserProvider } from "./account-menu";
 import { CommandPalette } from "./command-palette";
 import { DetailSlot } from "./detail-panel";
 import { SidebarBody } from "./sidebar";
@@ -45,13 +47,21 @@ function MobileNav() {
  * right-hand column that a screen fills with `DetailPanel`. Each page renders `PageHeader` then
  * `PageContent` as its children.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+  userPromise,
+}: {
+  children: React.ReactNode;
+  /** The session read, started by the layout and not awaited, so the shell paints first. */
+  userPromise: Promise<SessionUser | null>;
+}) {
   const syncSidebarFromDocument = useShellStore((state) => state.syncSidebarFromDocument);
   // The pre-paint script already set the layout; this brings React state in line with it.
   React.useLayoutEffect(() => syncSidebarFromDocument(), [syncSidebarFromDocument]);
   useSidebarShortcut();
 
   return (
+    <UserProvider userPromise={userPromise}>
     <div className="relative flex h-dvh min-h-0 w-full overflow-clip bg-bg">
       <a
         href={`#${MAIN_ID}`}
@@ -73,5 +83,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MobileNav />
       <CommandPalette />
     </div>
+    </UserProvider>
   );
 }
