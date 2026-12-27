@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { FollowUpButton } from "@/components/follow-ups/follow-up-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -21,6 +22,7 @@ interface StopItemProps {
   id: string;
   stop: ItineraryStop;
   date: Day;
+  repId: string;
   color: string;
   isNext: boolean;
   isSelected: boolean;
@@ -74,9 +76,12 @@ function StopDetails({ stop, date }: { stop: ItineraryStop; date: Day }) {
 
 /** One stop on the timeline: when, who, why, how to reach them, and how it went. */
 export function StopItem(props: StopItemProps) {
-  const { id, stop, date, color, isNext, isSelected, onSelect, onRecord, onSaveNote } = props;
+  const { id, stop, date, repId, color, isNext, isSelected, onSelect, onRecord, onSaveNote } = props;
   const { lead, order } = stop;
   const outcome = getOutcome(stop.status);
+  const followUpButton = (
+    <FollowUpButton leadId={stop.leadId} leadName={lead.name} repId={repId} className="h-11 sm:h-7" />
+  );
   return (
     <TimelineRow
       id={id}
@@ -111,6 +116,7 @@ export function StopItem(props: StopItemProps) {
         <div className="flex flex-col gap-2 pt-3">
           <ReachButtons lead={lead} />
           <OutcomeButtons leadName={lead.name} isNext={isNext} onPick={onRecord} />
+          <div className="-ml-2.5">{followUpButton}</div>
         </div>
       </Fold>
       <Fold open={outcome !== null}>
@@ -118,6 +124,7 @@ export function StopItem(props: StopItemProps) {
           <Button size="sm" variant="ghost" className="h-11 sm:h-7" onClick={() => onRecord("PLANNED")}>
             Change outcome
           </Button>
+          {followUpButton}
         </StopNote>
       </Fold>
     </TimelineRow>

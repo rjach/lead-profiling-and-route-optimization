@@ -6,12 +6,14 @@
  * - `leads`: lead list, detail, summary, search status, and the leads inside a plan
  * - `reps`: rep list, and the rep names and colours on the plan list and inside a plan
  * - `plans`: plan list, overview, and the visit counts on reps and leads
+ * - `followUps`: the open follow-ups
  * - `planTag(id)`: one plan's full view
  */
 export const CACHE_TAGS = {
   leads: "leads",
   reps: "reps",
   plans: "plans",
+  followUps: "follow-ups",
 } as const;
 
 /** @returns The tag for one plan's full view */

@@ -4,12 +4,14 @@ import { LoadErrorBoundary } from "@/components/overview/load-error";
 import { OverviewScreen } from "@/components/overview/overview-screen";
 import { OverviewSkeleton } from "@/components/overview/overview-skeleton";
 import { PageContent, PageHeader } from "@/components/shell/page-header";
+import { getFollowUps } from "@/server/follow-ups";
 import { getOverview } from "@/server/overview";
 
 export const metadata: Metadata = { title: "Overview" };
 
 async function OverviewBody() {
-  return <OverviewScreen overview={await getOverview()} />;
+  const [overview, followUps] = await Promise.all([getOverview(), getFollowUps()]);
+  return <OverviewScreen overview={overview} followUps={followUps} />;
 }
 
 export default function OverviewPage() {

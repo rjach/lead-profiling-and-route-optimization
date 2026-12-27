@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Ban, Check, Circle, NotebookPen, SkipForward } from "lucide-react";
+import { FollowUpButton } from "@/components/follow-ups/follow-up-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
@@ -72,6 +73,9 @@ export function StopItem({ stop, lead, rep, selected, onSelect, onChange }: Stop
           </p>
         ) : null}
         <StopNote name={name} note={stop.note} onSave={(note) => onChange({ note })} />
+        {lead ? (
+          <FollowUpButton leadId={lead.id} leadName={name} repId={rep.id} className="z-1 -ml-2 self-start max-md:h-11" />
+        ) : null}
       </div>
     </li>
   );

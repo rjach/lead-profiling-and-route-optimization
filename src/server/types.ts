@@ -274,3 +274,17 @@ export type OverviewView = {
   /** The next working day with visits, set only when today has no stops. */
   nextDay: { date: Day; routes: OverviewRoute[] } | null;
 };
+
+/** An open promise to go back to a lead on a later day. */
+export type FollowUpView = {
+  id: string;
+  leadId: string;
+  leadName: string;
+  address: string | null;
+  phone: string | null;
+  rep: PlanRep;
+  dueDate: Day;
+  note: string | null;
+};
+
+export type SetFollowUpInput = { leadId: string; repId: string; dueDate: Day; note?: string | null };

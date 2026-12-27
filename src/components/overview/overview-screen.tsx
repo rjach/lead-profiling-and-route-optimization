@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { FollowUpList } from "@/components/follow-ups/follow-up-list";
 import { Button } from "@/components/ui/button";
-import type { OverviewRoute, OverviewView, PlanSummary } from "@/server/types";
+import type { FollowUpView, OverviewRoute, OverviewView, PlanSummary } from "@/server/types";
 import { DayRoutes } from "./day-routes";
 import { describeNextDay, describeProgress, describeRoutes, formatLongDay } from "./format";
 import { LeadBook } from "./lead-book";
@@ -57,13 +58,14 @@ function NothingScheduled({ today, plan }: { today: string; plan: PlanSummary })
 }
 
 /** The home screen: what is happening today, then how the plan and the lead book stand. */
-export function OverviewScreen({ overview }: { overview: OverviewView }) {
+export function OverviewScreen({ overview, followUps }: { overview: OverviewView; followUps: FollowUpView[] }) {
   const { plan, today, leads, repCount } = overview;
   if (!plan || repCount === 0) return <SetupSteps overview={overview} />;
   const day = pickDay(overview);
   return (
     <div className="flex max-w-6xl flex-col gap-10 pt-4 md:pt-6">
       {day ? <LeadSentence today={today} lead={day.lead} follow={day.follow} /> : <NothingScheduled today={today} plan={plan} />}
+      <FollowUpList followUps={followUps} today={today} showRep className="max-w-3xl" />
       {day ? <DayRoutes routes={day.routes} planId={plan.id} heading={day.heading} /> : null}
       <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <PlanStanding plan={plan} />

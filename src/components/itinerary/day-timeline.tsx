@@ -52,6 +52,7 @@ export function DayTimeline({ day, itinerary, selectedLeadId, onSelect, onRecord
           id={stopElementId(stop.leadId)}
           stop={stop}
           date={day.date}
+          repId={itinerary.rep.id}
           color={toThemeColor(itinerary.rep.color)}
           isNext={stop.leadId === nextLeadId}
           isSelected={stop.leadId === selectedLeadId}

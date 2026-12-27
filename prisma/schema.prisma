@@ -242,3 +242,21 @@ model RouteDay {
   @@unique([planId, repId, date])
   @@map("route_days")
 }
+
+/// A promise to go back to a lead on a later day. Kept apart from the plan's
+/// routes, so it can fall on any day, including after the plan has ended.
+model FollowUp {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  /// Unique: a lead has one follow-up, and booking again moves it.
+  leadId    String    @unique @db.ObjectId
+  repId     String    @db.ObjectId
+  /// UTC midnight of the calendar day.
+  dueDate   DateTime
+  note      String?
+  /// Null while the follow-up is still open.
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("follow_ups")
+}

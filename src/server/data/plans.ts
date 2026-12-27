@@ -7,6 +7,7 @@ import { buildPlan, repCountCurve, workingDays, type RepCurvePoint } from "@/lib
 import { isObjectId, officeToday, toDay } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
 import type { Day, PlanSummary, PlanView, ReplanResult, StopStatusResult, VisitStatus } from "../types";
+import { openFollowUpLeadIds } from "./follow-ups";
 import { roundKm, toEngineLead, toPlanLead } from "./mappers";
 import {
   defaultPlanName,
@@ -22,6 +23,11 @@ import { planRemaining, splitForReplan, type RebuiltDay } from "./replan";
 
 const MISSING_PLAN = "That plan no longer exists. Go back to the plan list to see the current plans.";
 const MISSING_STOP = "That visit is no longer on this route. Refresh the page to see the current route.";
+
+/** Leads the engine may plan. One with a follow-up is already booked by its rep, so it gets no second visit. */
+async function loadPlannableLeads() {
+  return db.lead.findMany({ where: { id: { notIn: await openFollowUpLeadIds() } } });
+}
 
 type PlanWithDays = Plan & { routeDays: RouteDay[] };
 
@@ -95,7 +101,7 @@ export async function createPlan(
       where: { id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
       orderBy: { createdAt: "asc" },
     }),
-    db.lead.findMany(),
+    loadPlannableLeads(),
   ]);
   if (reps.length === 0) {
     const message = "Pick at least one active rep. Reps that are switched off cannot be planned.";
@@ -228,7 +234,7 @@ export async function replanRemaining(
   }
   const [activeReps, leads] = await Promise.all([
     db.salesRep.findMany({ where: { id: { in: plan.repIds }, active: true }, select: { id: true } }),
-    db.lead.findMany(),
+    loadPlannableLeads(),
   ]);
   const activeIds = new Set(activeReps.map((rep) => rep.id));
   if (activeIds.size === 0) {
