@@ -2,11 +2,13 @@
   "name": "lead-profiling-and-route-optimization",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "postinstall": "prisma generate",
     "db:push": "prisma db push"
