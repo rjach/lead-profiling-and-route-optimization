@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { MotionConfig } from "motion/react";
+import { FollowUpList } from "@/components/follow-ups/follow-up-list";
+import { useFollowUps } from "@/components/follow-ups/follow-ups-context";
 import { PageContent, PageHeader } from "@/components/shell";
 import { RouteSketch } from "@/components/shell/empty-visuals";
 import { Button } from "@/components/ui/button";
@@ -62,6 +64,13 @@ interface ItineraryScreenProps {
   startDate: Day;
 }
 
+/** The rep's follow-ups for a day. Today also collects the ones that were missed. */
+function useFollowUpsOn(repId: string, date: Day, today: Day) {
+  return useFollowUps().filter(
+    ({ rep, dueDate }) => rep.id === repId && (dueDate === date || (date === today && dueDate < today)),
+  );
+}
+
 /** One rep's route, a day at a time. */
 export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreenProps) {
   const [date, setDate] = React.useState(startDate);
@@ -71,6 +80,7 @@ export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreen
   const mapRef = React.useRef<HTMLDivElement>(null);
   const panelId = React.useId();
   const day = days.find((each) => each.date === date) ?? days[0];
+  const followUps = useFollowUpsOn(itinerary.rep.id, day?.date ?? date, today);
 
   const pickDay = (next: Day) => {
     setDate(next);
@@ -107,7 +117,10 @@ export function ItineraryScreen({ itinerary, today, startDate }: ItineraryScreen
           <DaySwitcher days={days} value={day.date} today={today} panelId={panelId} onValueChange={pickDay} />
         </div>
         <div id={panelId} role="tabpanel" aria-label={formatLongDay(day.date)} className={DAY_GRID_CLASS}>
-          <DaySummary day={day} isToday={day.date === today} />
+          <div className="flex flex-col gap-5">
+            <DaySummary day={day} isToday={day.date === today} />
+            <FollowUpList followUps={followUps} today={today} />
+          </div>
           {day.stops.length > 0 && routeDayId ? (
             <>
               <div ref={mapRef} className={`scroll-mt-20 ${DAY_MAP_CLASS}`}>
