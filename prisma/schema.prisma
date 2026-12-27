@@ -195,6 +195,23 @@ type RouteTotals {
   returnTime   String
 }
 
+/// Someone who can sign in to Rounds.
+model User {
+  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  /// Trimmed and lower-cased before saving, so lookups ignore case.
+  email          String    @unique
+  name           String
+  /// scrypt hash with its salt and cost. Never the password itself.
+  passwordHash   String
+  /// Raising this signs the user out everywhere: older session tokens stop matching.
+  sessionVersion Int       @default(0)
+  lastSignInAt   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@map("users")
+}
+
 /// A person who visits leads.
 model SalesRep {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
