@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 
 import { isObjectId } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
-import { removeRepLogins } from "./reps";
+import type { NewRepLogin } from "../types";
+import { freeColor, removeRepLogins, repInputSchema } from "./reps";
 
 const MISSING_REP = "That rep no longer exists. Refresh the page to see the current team.";
 
@@ -17,7 +18,7 @@ const email = z
   .toLowerCase()
   .min(1, "Enter the rep's email address.")
   .max(254, "That email address is too long.")
-  .pipe(z.email("Enter an email address like aarav@nepaworks.com."));
+  .pipe(z.email("Enter an email address like rep@yourcompany.com."));
 
 const password = z
   .string("Choose a password for the rep.")
@@ -90,6 +91,47 @@ export async function grantRepAccess(
     },
   });
   return ok({ email: parsed.data.email, linked: false });
+}
+
+const newRepSchema = z.object({
+  name: repInputSchema.shape.name,
+  phone: repInputSchema.shape.phone,
+  email,
+  password,
+});
+
+const EMAIL_TAKEN = "This email already has a Rounds account. Give the rep an email of their own.";
+
+/**
+ * Adds a rep to the team with a login of their own, in one step. The admin chooses the email and
+ * password and passes them on; the rep signs in with them and lands in this team straight away, with
+ * no invite to accept. A rep account can only see its own routes and record visits.
+ *
+ * @returns The new rep and the email they sign in with, or field errors keyed by `name`, `phone`,
+ *   `email` and `password`
+ */
+export async function createRepWithLogin(workspaceId: string, input: unknown): Promise<ActionResult<NewRepLogin>> {
+  const parsed = newRepSchema.safeParse(input);
+  if (!parsed.success) return failFromZod(parsed.error);
+  const { name, phone, email: address, password: chosen } = parsed.data;
+  if (await db.user.findUnique({ where: { email: address }, select: { id: true } })) {
+    return fail(EMAIL_TAKEN, "invalid", { email: EMAIL_TAKEN });
+  }
+  const rep = await db.salesRep.create({
+    data: { workspaceId, name, phone, color: await freeColor(workspaceId), active: true },
+  });
+  try {
+    await db.user.create({
+      data: { email: address, name, passwordHash: await hashPassword(chosen), role: "REP", repId: rep.id, workspaceId },
+    });
+  } catch (error) {
+    // Undo the rep, so a failed login (such as the same email sent twice at once) leaves no half-made rep.
+    await db.salesRep.delete({ where: { id: rep.id } }).catch(() => undefined);
+    const duplicate = (error as { code?: string }).code === "P2002";
+    if (duplicate) return fail(EMAIL_TAKEN, "invalid", { email: EMAIL_TAKEN });
+    throw error;
+  }
+  return ok({ repId: rep.id, name, email: address });
 }
 
 /** Give a rep a new password. Signs them out on every device. */

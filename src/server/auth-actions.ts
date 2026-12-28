@@ -1,7 +1,9 @@
 "use server";
 
 import { headers } from "next/headers";
+import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { readAuthSecret, safeNextPath } from "@/lib/auth/config";
 import { hashPassword, needsRehash, verifyAgainstDecoy, verifyPassword } from "@/lib/auth/password";
@@ -10,6 +12,8 @@ import { signInSchema, signUpSchema } from "@/lib/auth/validation";
 
 import { createUser, findUserByEmail, recordSignIn } from "./data/users";
 import { createWorkspace, defaultTeamName } from "./data/workspaces";
+import { teamTags } from "./cache-tags";
+import * as events from "./notifications/events";
 import { endSession, startSession } from "./session";
 
 /** What the sign-in and sign-up forms show after a failed attempt. */
@@ -75,8 +79,15 @@ export async function signInAction(_previous: AuthFormState, form: FormData): Pr
       return { error: WRONG_CREDENTIALS, values: { email } };
     }
     failuresByEmail.reset(email);
-    await recordSignIn(user.id, needsRehash(user.passwordHash) ? await hashPassword(password) : null);
+    const signIns = await recordSignIn(user.id, needsRehash(user.passwordHash) ? await hashPassword(password) : null);
     await startSession(user);
+    const { repId, workspaceId } = user;
+    if (user.role === "REP" && workspaceId) {
+      // The admin's reps list shows when each rep last signed in, so it must not be served from cache.
+      updateTag(teamTags(workspaceId).reps);
+      // The admin made this login and is waiting to see it used.
+      if (repId && signIns === 1) after(() => events.repFirstSignIn(repId));
+    }
   } catch (error) {
     console.error("Sign-in failed:", error);
     return { error: SERVER_ERROR, values: { email } };

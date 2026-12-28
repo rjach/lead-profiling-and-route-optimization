@@ -1,9 +1,12 @@
+import { OFFICE_TIME_ZONE } from "@/lib/config";
 import { db } from "@/lib/db";
+import type { NotificationKind } from "@/lib/notification-kinds";
 
 import {
   createNotifications,
   deleteSubscriptionsByEndpoint,
   loadSubscriptions,
+  recipientsWanting,
   type NotificationMessage,
 } from "../data/notifications";
 import { listAdminIds, loadRepAccounts } from "../data/users";
@@ -18,13 +21,21 @@ const dayLabel = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "nume
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** Saves the message in each inbox, then pushes it to their devices. */
-export async function notify(userIds: readonly string[], message: NotificationMessage, tag?: string): Promise<void> {
-  if (userIds.length === 0) return;
-  await createNotifications(userIds, message);
+export type NotifyOptions = {
+  /** What the message is about. People who turned this kind off are skipped. Unset: everyone gets it. */
+  kind?: NotificationKind;
+  /** Push tag: a newer push with the same tag replaces the older one on the device. */
+  tag?: string;
+};
+
+/** Saves the message in the inbox of each person who wants it, then pushes it to their devices. */
+export async function notify(userIds: readonly string[], message: NotificationMessage, options: NotifyOptions = {}): Promise<void> {
+  const recipients = await recipientsWanting(userIds, options.kind);
+  if (recipients.length === 0) return;
+  await createNotifications(recipients, message);
   // Open tabs hear about it at once; phones with the app closed get the push below.
-  await publishLive(userIds, { type: "notification", title: message.title });
-  const gone = await sendPush(await loadSubscriptions(userIds), message, tag);
+  await publishLive(recipients, { type: "notification", title: message.title });
+  const gone = await sendPush(await loadSubscriptions(recipients), message, options.tag);
   await deleteSubscriptionsByEndpoint(gone);
 }
 
@@ -60,7 +71,11 @@ export function planAssigned(planId: string): Promise<void> {
           visits === 0
             ? `${plan.name} has no visits for you yet.`
             : `${plural(visits, "visit")} over ${plural(days.length, "day")}, starting ${dayLabel.format(days[0].date)}.`;
-        await notify([account.userId], { title: `New route: ${plan.name}`, body, url: itineraryUrl(plan.id, repId) }, `plan-${plan.id}`);
+        await notify(
+          [account.userId],
+          { title: `New route: ${plan.name}`, body, url: itineraryUrl(plan.id, repId) },
+          { kind: "NEW_ROUTE", tag: `plan-${plan.id}` },
+        );
       }),
     );
   });
@@ -82,7 +97,7 @@ export function planReplanned(planId: string): Promise<void> {
             body: `${plan.name} was planned again from today. Check your stops before you head out.`,
             url: itineraryUrl(plan.id, repId),
           },
-          `plan-${plan.id}`,
+          { kind: "ROUTE_CHANGED", tag: `plan-${plan.id}` },
         ),
       ),
     );
@@ -94,7 +109,7 @@ export function planDeleted(planName: string, repIds: readonly string[]): Promis
   return quietly("plan deleted", async () => {
     const accounts = await loadRepAccounts([...repIds]);
     const userIds = [...accounts.values()].map((account) => account.userId);
-    await notify(userIds, { title: "Plan removed", body: `${planName} was deleted, so its visits are off your list.`, url: "/" });
+    await notify(userIds, { title: "Plan removed", body: `${planName} was deleted, so its visits are off your list.`, url: "/" }, { kind: "ROUTE_CHANGED" });
   });
 }
 
@@ -113,7 +128,7 @@ export function followUpBooked(followUpId: string): Promise<void> {
       title: `Follow-up: ${lead.name}`,
       body: `Go back on ${dayLabel.format(followUp.dueDate)}.${followUp.note ? ` ${followUp.note}` : ""}`,
       url: "/",
-    });
+    }, { kind: "FOLLOW_UP" });
   });
 }
 
@@ -130,6 +145,53 @@ export function dayFinished(routeDayId: string): Promise<void> {
       title: `${rep?.name ?? "A rep"} finished ${dayLabel.format(day.date)}`,
       body,
       url: `/plans/${day.planId}`,
-    });
+    }, { kind: "REP_FINISHED_STOPS" });
+  });
+}
+
+const timeLabel = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: OFFICE_TIME_ZONE });
+
+/** @returns The rep's name and team, or null when the rep is gone */
+async function findRep(repId: string): Promise<{ name: string; workspaceId: string } | null> {
+  if (!isObjectId(repId)) return null;
+  return db.salesRep.findUnique({ where: { id: repId }, select: { name: true, workspaceId: true } });
+}
+
+/** Tells the admins a rep has left to start the day's stops. */
+export function repHeadedOut(repId: string, at: Date): Promise<void> {
+  return quietly("rep headed out", async () => {
+    const rep = await findRep(repId);
+    if (!rep) return;
+    await notify(
+      await listAdminIds(rep.workspaceId),
+      { title: `${rep.name} headed out`, body: `Started the day at ${timeLabel.format(at)}. Follow along on the Overview.`, url: "/" },
+      { kind: "REP_HEADED_OUT", tag: `journey-${repId}` },
+    );
+  });
+}
+
+/** Tells the admins a rep ended their day, so their position is no longer shared. */
+export function repEndedDay(repId: string, at: Date): Promise<void> {
+  return quietly("rep ended day", async () => {
+    const rep = await findRep(repId);
+    if (!rep) return;
+    await notify(
+      await listAdminIds(rep.workspaceId),
+      { title: `${rep.name} ended their day`, body: `Stopped sharing where they are at ${timeLabel.format(at)}.`, url: "/reps" },
+      { kind: "REP_ENDED_DAY", tag: `journey-${repId}` },
+    );
+  });
+}
+
+/** Tells the admins a rep used the login they were given for the first time. */
+export function repFirstSignIn(repId: string): Promise<void> {
+  return quietly("rep first sign-in", async () => {
+    const rep = await findRep(repId);
+    if (!rep) return;
+    await notify(
+      await listAdminIds(rep.workspaceId),
+      { title: `${rep.name} signed in`, body: "Their login works. They will see their routes once they are on a plan.", url: "/reps" },
+      { kind: "REP_FIRST_SIGN_IN" },
+    );
   });
 }

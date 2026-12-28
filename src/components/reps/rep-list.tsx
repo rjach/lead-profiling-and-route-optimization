@@ -1,15 +1,15 @@
 "use client";
 
-import { formatDistanceToNowStrict } from "date-fns";
-import { KeyRound, MoreHorizontal, Pencil, Smartphone, Trash2, UserX } from "lucide-react";
+import { Eye, KeyRound, MoreHorizontal, Pencil, Smartphone, UserMinus, UserX } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { IconButton } from "@/components/ui/icon-button";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
-import type { RepView } from "@/server/types";
+import type { RepView, TeamPresence } from "@/server/types";
 import type { AccessMode } from "./rep-access-dialog";
 import { RepAvatar } from "./rep-avatar";
 import { REP_GRID_CLASS } from "./rep-grid";
+import { SignInPill, signInState } from "./rep-detail-drawer";
 
 interface RepRowProps {
   rep: RepView;
@@ -18,13 +18,13 @@ interface RepRowProps {
   onActiveChange: (rep: RepView, active: boolean) => void;
   onAccess: (rep: RepView, mode: AccessMode) => void;
   onRevokeAccess: (rep: RepView) => void;
+  onOpen: (rep: RepView) => void;
+  presence?: TeamPresence;
 }
 
-/** Whether the rep can open the phone app, and when they last did. */
+/** The rep's sign-in email under their name. When they were last active is in the pill beside it. */
 function accessSummary({ account }: RepView): string {
-  if (!account) return "No app access";
-  if (!account.lastSignInAt) return `${account.email}, not signed in yet`;
-  return `${account.email}, signed in ${formatDistanceToNowStrict(new Date(account.lastSignInAt), { addSuffix: true })}`;
+  return account ? account.email : "No login";
 }
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
@@ -45,7 +45,8 @@ function PhoneLink({ rep, className }: { rep: RepView; className?: string }) {
   );
 }
 
-function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAccess }: RepRowProps) {
+function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAccess, onOpen, presence }: RepRowProps) {
+  const neverSignedIn = signInState(rep) === "waiting";
   return (
     <li className={cn(REP_GRID_CLASS, "-mx-3 min-h-14 rounded-control px-3 py-2.5 transition-colors duration-quick hover:bg-hover")}>
       <div className="flex min-w-0 items-center gap-3">
@@ -56,8 +57,19 @@ function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAcces
           className={cn("transition-opacity duration-quick", !rep.active && "opacity-45")}
         />
         <div className="flex min-w-0 flex-col">
-          <span className={cn("truncate text-body font-medium transition-colors duration-quick", rep.active ? "text-fg" : "text-fg-3")}>
-            {rep.name}
+          <span className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpen(rep)}
+              className={cn(
+                "focus-ring min-w-0 truncate rounded-inner text-left text-body font-medium underline decoration-transparent underline-offset-3",
+                "transition-colors duration-quick hover:decoration-line-hover",
+                rep.active ? "text-fg" : "text-fg-3",
+              )}
+            >
+              {rep.name}
+            </button>
+            <SignInPill rep={rep} presence={presence} className="shrink-0" />
           </span>
           <span className="truncate text-small text-fg-3">{accessSummary(rep)}</span>
           <PhoneLink rep={rep} className="lg:hidden" />
@@ -91,6 +103,9 @@ function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAcces
           }
         />
         <MenuContent align="end">
+          <MenuItem icon={<Eye aria-hidden />} onClick={() => onOpen(rep)}>
+            View activity
+          </MenuItem>
           <MenuItem icon={<Pencil aria-hidden />} onClick={() => onEdit(rep)}>
             Edit rep
           </MenuItem>
@@ -100,17 +115,17 @@ function RepRow({ rep, onEdit, onDelete, onActiveChange, onAccess, onRevokeAcces
             </MenuItem>
           ) : (
             <MenuItem icon={<Smartphone aria-hidden />} onClick={() => onAccess(rep, "grant")}>
-              Give app access
+              Give a login
             </MenuItem>
           )}
           <MenuSeparator />
-          {rep.account ? (
+          {rep.account && !neverSignedIn ? (
             <MenuItem tone="danger" icon={<UserX aria-hidden />} onClick={() => onRevokeAccess(rep)}>
-              Remove app access
+              Remove login
             </MenuItem>
           ) : null}
-          <MenuItem tone="danger" icon={<Trash2 aria-hidden />} onClick={() => onDelete(rep)}>
-            Delete rep
+          <MenuItem tone="danger" icon={<UserMinus aria-hidden />} onClick={() => onDelete(rep)}>
+            {neverSignedIn ? "Withdraw invite" : "Remove from team"}
           </MenuItem>
         </MenuContent>
       </Menu>

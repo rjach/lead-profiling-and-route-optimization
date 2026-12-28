@@ -60,10 +60,10 @@ function adminCommands(role: "ADMIN" | "REP"): Command[] {
       },
       {
         id: COMMAND_IDS.addRep,
-        label: "Invite rep",
+        label: "Add rep",
         group: GROUP_ACTIONS,
         icon: UserPlus,
-        keywords: ["add", "create", "sales", "person", "team", "email"],
+        keywords: ["invite", "create", "sales", "person", "team", "email", "login", "password"],
         run: ({ navigate }) => navigate("/reps?new=1"),
       },
       {

@@ -31,7 +31,7 @@ function Waiting({ title, description }: { title: string; description: string })
               size="lg"
               nativeButton={false}
               leadingIcon={<BellRing aria-hidden />}
-              render={<Link href="/notifications#alerts" />}
+              render={<Link href="/settings?section=notifications" />}
             >
               Turn on notifications
             </Button>

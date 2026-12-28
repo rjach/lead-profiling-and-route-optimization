@@ -2,11 +2,11 @@ import { z } from "zod";
 
 import { resolveRole } from "@/lib/auth/roles";
 import { db } from "@/lib/db";
-import { REP_COLORS } from "@/components/ui/rep-colors";
 
 import { isObjectId } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
 import type { PendingInviteView } from "../types";
+import { freeColor } from "./reps";
 import { findUserById, type UserRecord } from "./users";
 
 const CLOSED = "This invite is no longer open. The admin may have withdrawn it.";
@@ -18,7 +18,7 @@ const inviteSchema = z.object({
     .toLowerCase()
     .min(1, "Enter the rep's email address.")
     .max(254, "That email address is too long.")
-    .pipe(z.email("Enter an email address like aarav@nepaworks.com.")),
+    .pipe(z.email("Enter an email address like rep@yourcompany.com.")),
 });
 
 /** Who sends an invite. */
@@ -127,12 +127,6 @@ export async function cancelInvite(workspaceId: string, inviteId: unknown): Prom
   if (!invite) return fail("That invite was already answered or withdrawn.", "not_found");
   await db.repInvite.update({ where: { id: inviteId }, data: { status: "CANCELLED", respondedAt: new Date() } });
   return ok({ userId: invite.userId });
-}
-
-/** The first palette colour nobody on the team uses yet, so a new rep stands out on the map. */
-async function freeColor(workspaceId: string): Promise<string> {
-  const used = new Set((await db.salesRep.findMany({ where: { workspaceId }, select: { color: true } })).map((rep) => rep.color));
-  return (REP_COLORS.find((color) => !used.has(color.hex)) ?? REP_COLORS[used.size % REP_COLORS.length]).hex;
 }
 
 /**

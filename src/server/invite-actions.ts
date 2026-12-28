@@ -38,7 +38,7 @@ export async function inviteRep(email: string): Promise<ActionResult<{ email: st
           url: "/notifications",
           inviteId: invite.id,
         },
-        `invite-${invite.id}`,
+        { tag: `invite-${invite.id}` },
       ).catch((error: unknown) => console.error("Could not deliver the invite:", error));
       await pingAdmins(user.workspaceId);
     });
@@ -80,6 +80,7 @@ export async function answerRepInvite(inviteId: string, accept: boolean): Promis
         accepted
           ? { title: `${account.name} joined your team`, body: "They are on your reps list now. Put them on a plan to give them routes.", url: "/reps" }
           : { title: `${account.name} declined your invite`, body: "You can invite them again from the Reps screen.", url: "/reps" },
+        { kind: "TEAM_CHANGES" },
       ).catch((error: unknown) => console.error("Could not tell the admins about the answer:", error));
     });
     return ok({ accepted });

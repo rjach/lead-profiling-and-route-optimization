@@ -2,19 +2,19 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { Building2, Clock, Gauge, SunMoon, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Clock, Gauge, SunMoon, type LucideIcon } from "lucide-react";
 import { useRegisterCommands, type Command } from "@/components/shell/commands";
 import { cn } from "@/components/ui/cn";
 
-export type SettingsSectionId = "office" | "rules" | "scoring" | "appearance";
+export type SettingsSectionId = "office" | "rules" | "scoring" | "notifications" | "appearance";
 
 const SECTIONS: readonly { id: SettingsSectionId; label: string; icon: LucideIcon }[] = [
   { id: "office", label: "Office", icon: Building2 },
   { id: "rules", label: "Working rules", icon: Clock },
   { id: "scoring", label: "Lead scoring", icon: Gauge },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "appearance", label: "Appearance", icon: SunMoon },
 ];
-const DEFAULT_SECTION: SettingsSectionId = "office";
 const SECTION_PARAM = "section";
 
 const sectionHref = (id: SettingsSectionId) => `/settings?${SECTION_PARAM}=${id}`;
@@ -25,7 +25,9 @@ const openSection = (id: SettingsSectionId) => window.history.pushState(null, ""
 const isPlainClick = (event: React.MouseEvent) =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
-function SettingsMenu({ current }: { current: SettingsSectionId | null }) {
+type SectionDef = (typeof SECTIONS)[number];
+
+function SettingsMenu({ current, sections }: { current: SettingsSectionId | null; sections: readonly SectionDef[] }) {
   const currentRef = React.useRef<HTMLAnchorElement>(null);
   React.useEffect(() => {
     currentRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -34,7 +36,7 @@ function SettingsMenu({ current }: { current: SettingsSectionId | null }) {
   return (
     <nav aria-label="Settings" className="shrink-0 max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 max-lg:[scrollbar-width:none] md:max-lg:-mx-6 md:max-lg:px-6 lg:w-44">
       <ul className="flex gap-0.5 max-lg:w-max lg:flex-col">
-        {SECTIONS.map(({ id, label, icon: Icon }) => {
+        {sections.map(({ id, label, icon: Icon }) => {
           const active = id === current;
           return (
             <li key={id}>
@@ -63,39 +65,59 @@ function SettingsMenu({ current }: { current: SettingsSectionId | null }) {
   );
 }
 
-function SettingsLayout({ current, children }: { current: SettingsSectionId | null; children: React.ReactNode }) {
+function SettingsLayout({
+  current,
+  sections,
+  children,
+}: {
+  current: SettingsSectionId | null;
+  sections: readonly SectionDef[];
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-6 pt-1 lg:flex-row lg:gap-16">
-      <SettingsMenu current={current} />
+      <SettingsMenu current={current} sections={sections} />
       <div className="min-w-0 flex-1 lg:pt-1">{children}</div>
     </div>
   );
 }
 
-/** The menu before the address is known, with room for the content. */
+/** Room for the menu and content while the person's sections load. */
 export function SettingsScreenFallback() {
-  return <SettingsLayout current={null}>{null}</SettingsLayout>;
+  return (
+    <SettingsLayout current={null} sections={[]}>
+      {null}
+    </SettingsLayout>
+  );
 }
 
-function useSectionCommands() {
+function useSectionCommands(sections: readonly SectionDef[]) {
   const commands = React.useMemo<Command[]>(
     () =>
-      SECTIONS.map(({ id, label, icon }) => ({
+      sections.map(({ id, label, icon }) => ({
         id: `settings.${id}`,
         label: `Settings: ${label}`,
         group: "Settings",
         icon,
         run: () => openSection(id),
       })),
-    [],
+    [sections],
   );
   useRegisterCommands(commands);
 }
 
-/** One section at a time: the menu picks it, the address remembers it. */
-export function SettingsScreen({ sections }: { sections: Record<SettingsSectionId, React.ReactNode> }) {
-  useSectionCommands();
+/**
+ * One section at a time: the menu picks it, the address remembers it. Only the sections given are
+ * offered, so a rep sees their own settings and none of the team's.
+ */
+export function SettingsScreen({ sections }: { sections: Partial<Record<SettingsSectionId, React.ReactNode>> }) {
+  const available = React.useMemo(() => SECTIONS.filter((section) => section.id in sections), [sections]);
+  useSectionCommands(available);
   const requested = useSearchParams().get(SECTION_PARAM);
-  const current = SECTIONS.find((section) => section.id === requested)?.id ?? DEFAULT_SECTION;
-  return <SettingsLayout current={current}>{sections[current]}</SettingsLayout>;
+  const current = available.find((section) => section.id === requested)?.id ?? available[0]?.id ?? null;
+  return (
+    <SettingsLayout current={current} sections={available}>
+      {current ? sections[current] : null}
+    </SettingsLayout>
+  );
 }

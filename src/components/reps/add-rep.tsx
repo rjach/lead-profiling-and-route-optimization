@@ -22,7 +22,7 @@ export function closeAddRep(): void {
 export function AddRepButton() {
   return (
     <Button variant="primary" onClick={openAddRep} leadingIcon={<UserPlus aria-hidden />}>
-      Invite rep
+      Add rep
     </Button>
   );
 }

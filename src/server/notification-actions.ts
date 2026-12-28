@@ -1,5 +1,7 @@
 "use server";
 
+import type { NotificationPrefs } from "@/lib/notification-kinds";
+
 import * as inbox from "./data/notifications";
 import { notify } from "./notifications/events";
 import { readVapidConfig } from "./notifications/push";
@@ -43,6 +45,15 @@ export async function sendTestNotification(): Promise<ActionResult<{ sent: true 
     },
     "signed-in",
   );
+}
+
+/**
+ * Save which notifications the signed-in person wants. Applies to the inbox and every device.
+ *
+ * @param prefs - `enabled` false stops them all; `muted` lists the kinds turned off
+ */
+export async function saveNotificationSettings(prefs: NotificationPrefs): Promise<ActionResult<NotificationPrefs>> {
+  return attempt("save your notification settings", (user) => inbox.saveNotificationPrefs(user.id, prefs), "signed-in");
 }
 
 /** Mark every message in the signed-in person's inbox as read. */

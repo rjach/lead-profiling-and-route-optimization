@@ -48,7 +48,7 @@ export function AlertsNudge() {
           <span className="font-medium">Hear when your route changes.</span>{" "}
           <span className="text-fg-2">Turn on notifications and new routes reach your phone even when Rounds is closed.</span>
         </p>
-        <Button size="sm" variant="primary" className="h-11 w-fit sm:h-7" nativeButton={false} render={<Link href="/notifications#alerts" />}>
+        <Button size="sm" variant="primary" className="h-11 w-fit sm:h-7" nativeButton={false} render={<Link href="/settings?section=notifications" />}>
           Turn on notifications
         </Button>
       </div>

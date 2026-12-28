@@ -1,4 +1,4 @@
-import { Bell, CalendarDays, LayoutDashboard, MapPin, Route, Settings, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, LayoutDashboard, MapPin, Route, Settings, Users, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export interface NavItem {
@@ -10,6 +10,8 @@ export interface NavItem {
 }
 
 export const NOTIFICATIONS_HREF = "/notifications";
+/** Where each person chooses which notifications they get. */
+export const NOTIFICATION_SETTINGS_HREF = "/settings?section=notifications";
 
 /** Every screen, in sidebar order. The command palette builds its "Go to" group from this list. */
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -18,8 +20,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/leads", label: "Leads", icon: MapPin, roles: ["ADMIN"] },
   { href: "/reps", label: "Reps", icon: Users, roles: ["ADMIN"] },
   { href: "/plans", label: "Plans", icon: CalendarDays, roles: ["ADMIN"] },
-  { href: NOTIFICATIONS_HREF, label: "Notifications", icon: Bell, roles: ["ADMIN", "REP"] },
-  { href: "/settings", label: "Settings", icon: Settings, roles: ["ADMIN"] },
+  { href: "/settings", label: "Settings", icon: Settings, roles: ["ADMIN", "REP"] },
 ];
 
 /** @returns The screens one role can open, in sidebar order */

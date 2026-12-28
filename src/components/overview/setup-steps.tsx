@@ -47,12 +47,12 @@ function repStep({ repCount, activeRepCount }: OverviewView): SetupStep {
   }
   const done = repCount > 0;
   return {
-    title: done ? "Reps have joined" : "Invite your reps",
+    title: done ? "Reps are on the team" : "Add your reps",
     detail: done
       ? `${countOf(activeRepCount, "rep")} ready to be planned.`
-      : "Invite them by the email they use in Rounds. They accept from their notifications.",
+      : "Make each rep an email and password, then send it to them. They sign in and see their routes.",
     done,
-    action: { label: "Invite reps", href: "/reps?new=1" },
+    action: { label: "Add reps", href: "/reps?new=1" },
   };
 }
 
