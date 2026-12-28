@@ -1,8 +1,9 @@
 import { weekdayIndex } from "./calendar";
-import { OFFICE_NODE, type RouteContext } from "./context";
+import type { LatLng } from "@/lib/geo";
+import { createRouteContext, OFFICE_NODE, type RouteContext, type TravelTable } from "./context";
 import { bestNodeOrder } from "./order";
 import { toClock } from "./time";
-import type { ScoredLead, TimedRoute, TimedStop } from "./types";
+import type { PlanRules, ScoredLead, TimedRoute, TimedStop } from "./types";
 
 export { travelKm, type GridSpot } from "./grid";
 
@@ -28,6 +29,26 @@ export function timeRoute(leadsInOrder: ScoredLead[], date: Date, ctx: RouteCont
 export function bestOrder(leads: ScoredLead[], date: Date, ctx: RouteContext): ScoredLead[] | null {
   const order = bestNodeOrder(ctx, weekdayIndex(date), toNodes(leads, ctx));
   return order === null ? null : order.map((node) => ctx.leads[node - 1]);
+}
+
+/**
+ * One day's visits put in order and timed with measured travel, such as real roads or footpaths.
+ *
+ * @param leads - The day's leads, in the order the travel table lists them after the office
+ * @returns The best feasible order with its times, else the order given timed on the measured
+ *   travel, else null when even that does not fit the day
+ */
+export function routeOnMeasuredTravel(input: {
+  leads: ScoredLead[];
+  date: Date;
+  office: LatLng;
+  rules: PlanRules;
+  travel: TravelTable;
+}): TimedRoute | null {
+  const { leads, date, office, rules, travel } = input;
+  const ctx = createRouteContext({ leads, office, rules, travel });
+  const ordered = bestOrder(leads, date, ctx);
+  return timeRoute(ordered ?? leads, date, ctx);
 }
 
 /** @returns Stops and totals for nodes visited in order on a weekday, or null when infeasible */

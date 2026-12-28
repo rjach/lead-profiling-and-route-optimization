@@ -326,6 +326,9 @@ model Plan {
   horizon     PlanHorizon
   /// Working days a CUSTOM plan covers. Unset for WEEK and MONTH, whose length comes from the dates.
   dayCount    Int?
+  /// How the reps get between stops: "drive" (a motorbike or car) or "walk". Unset on plans made
+  /// before the choice existed, which read as "drive". Sets the pace and the directions used.
+  travelMode  String?
   repIds      String[]      @db.ObjectId
   office      OfficePin
   rules       PlanRules
@@ -352,6 +355,9 @@ model RouteDay {
   totals      RouteTotals
   /// Road path from the directions service, cached after the first request.
   roadPath    MapPoint[]
+  /// True once the stops were put in order and timed with real travel times by road or on foot.
+  /// Unset or false: the order and times still come from the planner's straight-line estimate.
+  roadTimed   Boolean?
 
   @@unique([planId, repId, date])
   @@index([workspaceId])

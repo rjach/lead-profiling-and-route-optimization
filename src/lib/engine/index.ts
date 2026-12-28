@@ -1,11 +1,11 @@
 export { buildBaselinePlan } from "./baseline";
 export { weekdayKey, workingDays } from "./calendar";
 export { ceilingPoints } from "./ceiling";
-export { createRouteContext, type RouteContext } from "./context";
+export { createRouteContext, type RouteContext, type TravelTable } from "./context";
 export { buildPlan } from "./planner";
 export { forecastPlan, type PlanForecast as EnginePlanForecast } from "./forecast";
 export { repCountCurve, type RepCurvePoint } from "./rep-curve";
-export { bestOrder, timeRoute, travelKm, type GridSpot } from "./route";
+export { bestOrder, routeOnMeasuredTravel, timeRoute, travelKm, type GridSpot } from "./route";
 export { DEFAULT_PLAN_RULES } from "./rules";
 export { isWorthVisiting, scoreLead, withScore } from "./scoring";
 export type * from "./types";

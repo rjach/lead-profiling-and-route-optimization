@@ -71,7 +71,11 @@ export function PlanMap({ plan, routeDays, repId, routeDay, selectedLeadId, onSe
           role="status"
           className="absolute bottom-3 left-3 z-500 rounded-inner bg-pop px-2 py-1 text-caption text-fg-2 shadow-pop transition-opacity delay-300 duration-fast starting:opacity-0"
         >
-          {road.loading ? "Finding the way by road" : "Straight lines: road directions are not available right now"}
+          {road.loading
+            ? plan.travelMode === "walk"
+              ? "Finding the way on foot"
+              : "Finding the way by road"
+            : "Straight lines: directions are not available right now"}
         </p>
       ) : null}
     </div>

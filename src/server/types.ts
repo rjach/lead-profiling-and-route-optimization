@@ -146,6 +146,8 @@ export type PlanSummary = {
   /** Last working day of the plan. */
   endDate: Day;
   horizon: PlanHorizon;
+  /** How the reps get between stops. Sets the pace, the stop order and the directions. */
+  travelMode: TravelMode;
   repCount: number;
   /** In the order the plan stores them. */
   reps: PlanRep[];
@@ -246,6 +248,8 @@ export type CreatePlanInput = {
   dayCount?: number | null;
   repIds: string[];
   shift: PlanShift;
+  /** How the reps get between stops. Left out: riding. */
+  travelMode?: TravelMode;
 };
 
 export type SetStopStatusInput = {

@@ -20,7 +20,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toaster";
 import { createPlan } from "@/server/plan-actions";
-import type { Day, PlanHorizon, PlanShift, RepView } from "@/server/types";
+import type { Day, PlanHorizon, PlanShift, RepView, TravelMode } from "@/server/types";
 import { dayAndMonth, fullDay, monthAndYear, plural } from "./format";
 import { latestForecast, PlanEstimate, repShare, usePlanForecast } from "./plan-forecast";
 import { RepAvatar } from "./rep-identity";
@@ -44,6 +44,16 @@ const SHIFT_OPTIONS = [
   { value: "MORNING", label: "Morning, 09:00 to 12:00", description: `Up to ${PLAN_RULES_BY_SHIFT.MORNING.maxStopsPerDay} visits per rep each day` },
   { value: "FULL_DAY", label: "Full day, 09:00 to 17:00", description: `Up to ${PLAN_RULES_BY_SHIFT.FULL_DAY.maxStopsPerDay} visits per rep each day` },
 ] as const;
+
+const TRAVEL_OPTIONS = [
+  { value: "drive", label: "Ride" },
+  { value: "walk", label: "Walk" },
+] as const;
+
+const TRAVEL_HELP: Record<TravelMode, string> = {
+  drive: "On a motorbike or in a car. Stops are put in order by the roads, one-way streets included.",
+  walk: "On foot, about 5 km/h. Stops are put in order by footpaths, and far leads are left for riders.",
+};
 
 type FieldErrors = Record<string, string>;
 
@@ -122,6 +132,7 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
   const [horizon, setHorizon] = React.useState<PlanHorizon>("WEEK");
   const [customDays, setCustomDays] = React.useState<number | null>(DEFAULT_CUSTOM_DAYS);
   const [shift, setShift] = React.useState<PlanShift>("MORNING");
+  const [travelMode, setTravelMode] = React.useState<TravelMode>("drive");
   const [repIds, setRepIds] = React.useState(() => reps.map((rep) => rep.id));
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
@@ -134,7 +145,7 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
   // Selected reps stay in list order, so the request does not change when only the click order does.
   const orderedRepIds = reps.map((rep) => rep.id).filter((id) => repIds.includes(id));
   const forecastState = usePlanForecast(
-    { startDate: toDay(start), horizon, dayCount, shift, repIds: orderedRepIds },
+    { startDate: toDay(start), horizon, dayCount, shift, travelMode, repIds: orderedRepIds },
     !building && !customInvalid,
   );
   const forecast = latestForecast(forecastState);
@@ -152,7 +163,7 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
     if (customInvalid) return setErrors({ dayCount: `Enter from ${MIN_CUSTOM_DAYS} to ${MAX_CUSTOM_DAYS} working days.` });
     onBuildingChange(true);
     try {
-      const result = await createPlan({ name, startDate: toDay(start), horizon, dayCount, repIds, shift });
+      const result = await createPlan({ name, startDate: toDay(start), horizon, dayCount, repIds, shift, travelMode });
       if (result.ok) {
         toast.success("Plan ready");
         // The dialog keeps its building state until the new page replaces it.
@@ -271,6 +282,18 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
               />
             </Field>
           ) : null}
+          <Labelled label="Getting around">
+            <div className="flex flex-col gap-1.5">
+              <SegmentedControl
+                aria-label="How the reps get between stops"
+                fullWidth
+                options={TRAVEL_OPTIONS}
+                value={travelMode}
+                onValueChange={setTravelMode}
+              />
+              <p className="text-caption text-fg-3">{TRAVEL_HELP[travelMode]}</p>
+            </div>
+          </Labelled>
           <Labelled label="Hours out each day">
             <RadioGroup aria-label="Hours out each day" options={SHIFT_OPTIONS} value={shift} onValueChange={(value) => setShift(value as PlanShift)} />
           </Labelled>
