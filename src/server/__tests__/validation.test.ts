@@ -54,7 +54,7 @@ describe("parseCreatePlan", () => {
 
     expect(parsed).toEqual({
       ok: true,
-      data: { name: undefined, startDate: new Date("2026-12-28T00:00:00.000Z"), horizon: "WEEK", dayCount: null, repIds: [REP_ID], shift: "MORNING" },
+      data: { name: undefined, startDate: new Date("2026-12-28T00:00:00.000Z"), horizon: "WEEK", dayCount: null, repIds: [REP_ID], shift: "MORNING", travelMode: "drive" },
     });
   });
 

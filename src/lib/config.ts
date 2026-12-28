@@ -39,6 +39,26 @@ export const FULL_DAY_PLAN_RULES: PlanRules = {
   maxStopsPerDay: 12,
 };
 
+/** How reps get between stops. "drive" covers a motorbike or a car. */
+export const TRAVEL_MODES = ["drive", "walk"] as const;
+export type PlanTravelMode = (typeof TRAVEL_MODES)[number];
+
+/**
+ * Planning pace in minutes per grid km, before real directions refine each day. Riding keeps the
+ * planner's city pace of about 12 km/h; walking is about 5 km/h.
+ */
+export const MINUTES_PER_KM_BY_MODE: Record<PlanTravelMode, number> = { drive: DEFAULT_PLAN_RULES.minutesPerKm, walk: 12 };
+
+/** @returns The working rules for a shift, at the pace of the way the reps travel */
+export function planRulesFor(shift: PlanShift, mode: PlanTravelMode): PlanRules {
+  return { ...PLAN_RULES_BY_SHIFT[shift], minutesPerKm: MINUTES_PER_KM_BY_MODE[mode] };
+}
+
+/** @returns The way a stored plan's reps travel. Plans made before the choice existed rode. */
+export function readTravelMode(stored: string | null | undefined): PlanTravelMode {
+  return stored === "walk" ? "walk" : "drive";
+}
+
 export const PLAN_RULES_BY_SHIFT: Record<PlanShift, PlanRules> = {
   MORNING: MORNING_PLAN_RULES,
   FULL_DAY: FULL_DAY_PLAN_RULES,

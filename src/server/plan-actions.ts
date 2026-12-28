@@ -6,9 +6,9 @@ import { after } from "next/server";
 import { mayOpenRouteDay } from "./access";
 import { planTag, teamTags } from "./cache-tags";
 import * as plans from "./data/plans";
-import { loadRoadPath } from "./data/road-path";
 import * as events from "./notifications/events";
 import { attempt, ok, type ActionResult } from "./result";
+import { getRoadPath } from "./plans";
 import { getSessionUser } from "./session";
 import type { CreatePlanInput, ReplanResult, RoadPath, SetStopStatusInput, StopStatusResult } from "./types";
 
@@ -99,14 +99,11 @@ export async function replanRemaining(planId: string): Promise<ActionResult<Repl
   return result;
 }
 
-/**
- * `getRoadPath` for client components, which cannot import the server reads. A rep gets only
- * their own days. Changes nothing a screen shows, so no cache tag is updated.
- */
+/** `getRoadPath` for client components, which cannot import the server reads. A rep gets only their own days. */
 export async function loadRoadPathAction(routeDayId: string): Promise<RoadPath> {
   const user = await getSessionUser();
   if (!user?.workspaceId) return { points: [], source: "straight" };
   const actor = { ...user, workspaceId: user.workspaceId };
   if (!(await mayOpenRouteDay(actor, routeDayId))) return { points: [], source: "straight" };
-  return loadRoadPath(actor.workspaceId, routeDayId);
+  return getRoadPath(actor.workspaceId, routeDayId);
 }

@@ -26,7 +26,7 @@ const GOOGLE_TRAVEL_MODE: Record<TravelMode, string> = { walk: "walking", drive:
 
 const TRAVEL_OPTIONS = [
   { value: "walk", label: "Walking" },
-  { value: "drive", label: "Driving" },
+  { value: "drive", label: "Riding" },
 ] as const;
 
 /**

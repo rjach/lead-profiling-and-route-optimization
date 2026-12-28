@@ -126,7 +126,7 @@ export function ItineraryScreen({ itinerary, today, startDate, view = "admin", j
   const canTravel = view === "rep" && Boolean(todayRoute?.routeDayId) && (todayRoute?.stops.length ?? 0) > 0;
   const journey = useJourney({ repId: itinerary.rep.id, date: today, initial: journeys[today] ?? null, canTravel });
   const openKey = (todayRoute?.stops ?? []).filter((stop) => stop.status === "PLANNED").map((stop) => stop.leadId).join(",");
-  const [travelMode, setTravelMode] = useTravelMode();
+  const [travelMode, setTravelMode] = useTravelMode(itinerary.travelMode);
   const journeyPath = useJourneyPath(todayRoute?.routeDayId ?? null, journey.position, openKey, travelMode);
   // An admin watching today sees the rep's dot move as the phone reports in.
   const liveJourneys = useLiveJourney(itinerary.rep.id, today, journeys, view === "admin");

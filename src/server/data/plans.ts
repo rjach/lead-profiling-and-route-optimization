@@ -1,6 +1,6 @@
 import type { Plan, RouteDay } from "@prisma/client";
 
-import { PLAN_RULES_BY_SHIFT } from "@/lib/config";
+import { planRulesFor } from "@/lib/config";
 import { db } from "@/lib/db";
 import { buildPlan, forecastPlan, repCountCurve, workingDays, type RepCurvePoint } from "@/lib/engine";
 
@@ -21,6 +21,7 @@ import {
   toRouteDayView,
 } from "./plan-logic";
 import { planRemaining, splitForReplan, type RebuiltDay } from "./replan";
+import { timePlanOnRoads } from "./road-timing";
 import { loadOffice, NO_OFFICE } from "./workspaces";
 
 const MISSING_PLAN = "That plan no longer exists. Go back to the plan list to see the current plans.";
@@ -97,7 +98,7 @@ export async function createPlan(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = parseCreatePlan(input, options.today ?? officeToday());
   if (!parsed.ok) return parsed;
-  const { name, startDate, horizon, dayCount, shift } = parsed.data;
+  const { name, startDate, horizon, dayCount, shift, travelMode } = parsed.data;
 
   const [reps, leads, office] = await Promise.all([
     db.salesRep.findMany({
@@ -117,7 +118,7 @@ export async function createPlan(
   }
 
   const dates = workingDays(startDate, horizon, dayCount);
-  const rules = PLAN_RULES_BY_SHIFT[shift];
+  const rules = planRulesFor(shift, travelMode);
   const result = buildPlan({
     leads: leads.map(toEngineLead),
     reps: reps.map((rep) => ({ id: rep.id })),
@@ -133,6 +134,7 @@ export async function createPlan(
       startDate,
       horizon,
       dayCount,
+      travelMode,
       repIds: reps.map((rep) => rep.id),
       office,
       rules,
@@ -157,6 +159,9 @@ export async function createPlan(
     await db.plan.delete({ where: { id: plan.id } });
     throw error;
   }
+  // The planner estimated travel in straight lines; each day is now ordered and timed on real roads
+  // or footpaths. Days not reached in time keep the estimate until they are first opened.
+  await timePlanOnRoads(workspaceId, plan.id);
   return ok({ id: plan.id });
 }
 
@@ -174,7 +179,7 @@ export async function forecastNewPlan(
 ): Promise<ActionResult<PlanForecast>> {
   const parsed = parseCreatePlan(input, options.today ?? officeToday());
   if (!parsed.ok) return parsed;
-  const { startDate, horizon, dayCount, shift } = parsed.data;
+  const { startDate, horizon, dayCount, shift, travelMode } = parsed.data;
   const [reps, leads, office] = await Promise.all([
     db.salesRep.findMany({
       where: { workspaceId, id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
@@ -191,7 +196,7 @@ export async function forecastNewPlan(
     reps,
     dates: workingDays(startDate, horizon, dayCount),
     office,
-    rules: PLAN_RULES_BY_SHIFT[shift],
+    rules: planRulesFor(shift, travelMode),
   });
   return ok({ ...forecast, finishesOn: forecast.finishesOn ? toDay(forecast.finishesOn) : null });
 }
@@ -259,10 +264,13 @@ export async function setStopStatus(input: unknown, actor: Actor): Promise<Actio
 
 const visitOrder = (stops: { leadId: string }[]) => stops.map((stop) => stop.leadId).join(",");
 
-/** The stored day with its new route. The road path follows the stops, so it is dropped when they change. */
+/**
+ * The stored day with its new route. The road path follows the stops, so it is dropped when they
+ * change. The new times are the planner's estimate again, so the day is timed on real travel anew.
+ */
 function withNewRoute(stored: RouteDay, { stops, totals }: RebuiltDay): RouteDay {
   const isSameRoute = visitOrder(stops) === visitOrder(stored.stops);
-  return { ...stored, stops, totals, roadPath: isSameRoute ? stored.roadPath : [] };
+  return { ...stored, stops, totals, roadPath: isSameRoute ? stored.roadPath : [], roadTimed: false };
 }
 
 /**
