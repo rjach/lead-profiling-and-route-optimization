@@ -13,6 +13,7 @@ import { OutcomeButtons, ReachButtons } from "./stop-actions";
 import { StopMarker } from "./stop-marker";
 import { StopNote } from "./stop-note";
 import { TimelineRow } from "./timeline-row";
+import { VisitLockContext } from "./visit-lock";
 
 /** Already said by the call button. */
 const PHONE_REASON = "Phone number listed";
@@ -80,6 +81,7 @@ export function StopItem(props: StopItemProps) {
   const { id, stop, date, repId, color, isNext, isSelected, onSelect, onRecord, onSaveNote } = props;
   const { lead, order } = stop;
   const outcome = getOutcome(stop.status);
+  const isLocked = React.useContext(VisitLockContext).status !== "open";
   const followUpButton = props.canSchedule !== false ? (
     <FollowUpButton leadId={stop.leadId} leadName={lead.name} repId={repId} className="h-11 sm:h-7" />
   ) : null;
@@ -122,7 +124,13 @@ export function StopItem(props: StopItemProps) {
       </Fold>
       <Fold open={outcome !== null}>
         <StopNote leadName={lead.name} note={stop.note} onSave={onSaveNote}>
-          <Button size="sm" variant="ghost" className="h-11 sm:h-7" onClick={() => onRecord("PLANNED")}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-11 sm:h-7"
+            disabled={isLocked}
+            onClick={() => onRecord("PLANNED")}
+          >
             Change outcome
           </Button>
           {followUpButton}

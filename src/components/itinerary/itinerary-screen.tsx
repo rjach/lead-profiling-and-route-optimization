@@ -21,6 +21,7 @@ import { AlertsNudge } from "./alerts-nudge";
 import { JourneyPanel, JourneyStatusLine } from "./journey/journey-panel";
 import { useJourney, type JourneyState } from "./journey/use-journey";
 import { useJourneyPath } from "./journey/use-journey-path";
+import { useVisitLock, VisitLockBanner, VisitLockContext } from "./visit-lock";
 import { useLiveJourney } from "./journey/use-live-journey";
 import { useTravelMode } from "./journey/use-travel-mode";
 import { useStopOutcomes } from "./use-stop-outcomes";
@@ -76,6 +77,8 @@ interface ItineraryScreenProps {
   view?: "admin" | "rep";
   /** The rep's journeys on this plan's days, keyed by day. */
   journeys?: Record<Day, JourneyView>;
+  /** The rep's own notification switch. Visits can be recorded only with it on. */
+  notificationsOn?: boolean;
 }
 
 const NO_JOURNEYS: Record<Day, JourneyView> = {};
@@ -111,7 +114,14 @@ function useFollowUpsOn(repId: string, date: Day, today: Day) {
 }
 
 /** One rep's route, a day at a time. */
-export function ItineraryScreen({ itinerary, today, startDate, view = "admin", journeys = NO_JOURNEYS }: ItineraryScreenProps) {
+export function ItineraryScreen({
+  itinerary,
+  today,
+  startDate,
+  view = "admin",
+  journeys = NO_JOURNEYS,
+  notificationsOn = true,
+}: ItineraryScreenProps) {
   const [date, setDate] = React.useState(startDate);
   const [selectedLeadId, setSelectedLeadId] = React.useState<string | null>(null);
   const { days, recordOutcome, saveNote } = useStopOutcomes(itinerary.days);
@@ -130,6 +140,7 @@ export function ItineraryScreen({ itinerary, today, startDate, view = "admin", j
   const journeyPath = useJourneyPath(todayRoute?.routeDayId ?? null, journey.position, openKey, travelMode);
   // An admin watching today sees the rep's dot move as the phone reports in.
   const liveJourneys = useLiveJourney(itinerary.rep.id, today, journeys, view === "admin");
+  const visitLock = useVisitLock(view === "rep", notificationsOn);
 
   const pickDay = (next: Day) => {
     setDate(next);
@@ -155,51 +166,54 @@ export function ItineraryScreen({ itinerary, today, startDate, view = "admin", j
   const isToday = day.date === today;
   const dayJourney = mapJourney(view, isToday, journey, journeyPath, liveJourneys[day.date], itinerary.rep.name);
   return (
-    <MotionConfig reducedMotion="user">
-      {view === "rep" ? (
-        <PageHeader title="My route" meta={<span className="truncate">{itinerary.planName}</span>} />
-      ) : (
-        <PageHeader
-          title={itinerary.rep.name}
-          breadcrumb={[
-            { label: "Plans", href: "/plans" },
-            { label: itinerary.planName, href: `/plans/${itinerary.planId}` },
-          ]}
-        />
-      )}
-      <PageContent ref={contentRef} className="p-0 md:px-0">
-        <div className={DAY_BAR_CLASS}>
-          <DaySwitcher days={days} value={day.date} today={today} panelId={panelId} onValueChange={pickDay} />
-        </div>
-        <div id={panelId} role="tabpanel" aria-label={formatLongDay(day.date)} className={DAY_GRID_CLASS}>
-          <div className="flex flex-col gap-5">
-            {view === "rep" ? <AlertsNudge /> : null}
-            <DaySummary day={day} isToday={isToday} />
-            {canTravel && isToday ? <JourneyPanel state={journey} path={journeyPath} stops={day.stops} mode={travelMode} onModeChange={setTravelMode} /> : null}
-            {view === "admin" ? <JourneyStatusLine journey={liveJourneys[day.date] ?? null} repName={itinerary.rep.name} /> : null}
-            <FollowUpList followUps={followUps} today={today} />
+    <VisitLockContext value={visitLock}>
+      <MotionConfig reducedMotion="user">
+        {view === "rep" ? (
+          <PageHeader title="My route" meta={<span className="truncate">{itinerary.planName}</span>} />
+        ) : (
+          <PageHeader
+            title={itinerary.rep.name}
+            breadcrumb={[
+              { label: "Plans", href: "/plans" },
+              { label: itinerary.planName, href: `/plans/${itinerary.planId}` },
+            ]}
+          />
+        )}
+        <PageContent ref={contentRef} className="p-0 md:px-0">
+          <div className={DAY_BAR_CLASS}>
+            <DaySwitcher days={days} value={day.date} today={today} panelId={panelId} onValueChange={pickDay} />
           </div>
-          {day.stops.length > 0 && routeDayId ? (
-            <>
-              <div ref={mapRef} className={`scroll-mt-20 ${DAY_MAP_CLASS}`}>
-                <DayMap day={day} itinerary={itinerary} selectedLeadId={selectedLeadId} onSelect={selectFromMap} journey={dayJourney} />
-              </div>
-              <DayTimeline
-                canSchedule={view === "admin"}
-                key={day.date}
-                day={day}
-                itinerary={itinerary}
-                selectedLeadId={selectedLeadId}
-                onSelect={selectFromTimeline}
-                onRecord={(stop, status) => recordOutcome(routeDayId, stop, status)}
-                onSaveNote={(stop, note) => saveNote(routeDayId, stop, note)}
-              />
-            </>
-          ) : (
-            <EmptyDay days={days} date={day.date} onPick={pickDay} />
-          )}
-        </div>
-      </PageContent>
-    </MotionConfig>
+          <div id={panelId} role="tabpanel" aria-label={formatLongDay(day.date)} className={DAY_GRID_CLASS}>
+            <div className="flex flex-col gap-5">
+              {view === "rep" && visitLock.status === "locked" ? <VisitLockBanner lock={visitLock} /> : null}
+              {view === "rep" && visitLock.status !== "locked" ? <AlertsNudge /> : null}
+              <DaySummary day={day} isToday={isToday} />
+              {canTravel && isToday ? <JourneyPanel state={journey} path={journeyPath} stops={day.stops} mode={travelMode} office={itinerary.office} onModeChange={setTravelMode} /> : null}
+              {view === "admin" ? <JourneyStatusLine journey={liveJourneys[day.date] ?? null} repName={itinerary.rep.name} /> : null}
+              <FollowUpList followUps={followUps} today={today} />
+            </div>
+            {day.stops.length > 0 && routeDayId ? (
+              <>
+                <div ref={mapRef} className={`scroll-mt-20 ${DAY_MAP_CLASS}`}>
+                  <DayMap day={day} itinerary={itinerary} selectedLeadId={selectedLeadId} onSelect={selectFromMap} journey={dayJourney} />
+                </div>
+                <DayTimeline
+                  canSchedule={view === "admin"}
+                  key={day.date}
+                  day={day}
+                  itinerary={itinerary}
+                  selectedLeadId={selectedLeadId}
+                  onSelect={selectFromTimeline}
+                  onRecord={(stop, status) => recordOutcome(routeDayId, stop, status)}
+                  onSaveNote={(stop, note) => saveNote(routeDayId, stop, note)}
+                />
+              </>
+            ) : (
+              <EmptyDay days={days} date={day.date} onPick={pickDay} />
+            )}
+          </div>
+        </PageContent>
+      </MotionConfig>
+    </VisitLockContext>
   );
 }

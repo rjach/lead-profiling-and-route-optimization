@@ -16,6 +16,8 @@ const OSRM_FOOT_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foo
 const ROUTE_URL_BY_MODE: Record<TravelMode, string> = { drive: OSRM_ROUTE_URL, walk: OSRM_FOOT_URL };
 const OSRM_TIMEOUT_MS = 6000;
 const NO_PATH: RoadPath = { points: [], source: "straight" };
+/** Closer to the office than this and the rep counts as back: about one building away. */
+const AT_OFFICE_KM = 0.08;
 
 /** Asks a directions service for the street path through the waypoints. Throws when it cannot answer. */
 export type RoadRouter = (waypoints: LatLngPoint[]) => Promise<LatLngPoint[]>;
@@ -152,7 +154,8 @@ const FALLBACK_MINUTES_PER_KM: Record<TravelMode, number> = { drive: DEFAULT_PLA
  * @param workspaceId - The caller's team. A day of another team reads as missing.
  * @param from - The rep's current position
  * @param router - The directions service, replaceable in tests
- * @returns The path and each leg's drive. Empty when every stop is done.
+ * @returns The path through the open stops and back to the office, with each leg's travel. Once
+ *   every stop is done it is the way home; empty when the rep is back at the office.
  */
 export async function loadJourneyPath(
   workspaceId: string,
@@ -161,11 +164,15 @@ export async function loadJourneyPath(
   mode: TravelMode = "drive",
   router: LegRouter = osrmLegRouter(mode),
 ): Promise<JourneyPath> {
-  const empty: JourneyPath = { points: [], source: "straight", legs: [] };
+  const empty: JourneyPath = { points: [], source: "straight", legs: [], home: null };
   if (!isObjectId(routeDayId)) return empty;
-  const routeDay = await db.routeDay.findFirst({ where: { id: routeDayId, workspaceId }, select: { stops: true } });
-  const open = (routeDay?.stops ?? []).filter((stop) => stop.status === "PLANNED").sort((a, b) => a.order - b.order);
-  if (open.length === 0) return empty;
+  const routeDay = await db.routeDay.findFirst({
+    where: { id: routeDayId, workspaceId },
+    select: { stops: true, plan: { select: { office: true } } },
+  });
+  if (!routeDay) return empty;
+  const office = { lat: routeDay.plan.office.lat, lng: routeDay.plan.office.lng };
+  const open = routeDay.stops.filter((stop) => stop.status === "PLANNED").sort((a, b) => a.order - b.order);
   const leads = await db.lead.findMany({
     where: { workspaceId, id: { in: open.map((stop) => stop.leadId) } },
     select: { id: true, lat: true, lng: true },
@@ -175,19 +182,26 @@ export async function loadJourneyPath(
     const lead = leadsById.get(stop.leadId);
     return lead ? [{ leadId: lead.id, lat: lead.lat, lng: lead.lng }] : [];
   });
-  if (targets.length === 0) return empty;
-  const waypoints = [from, ...targets.map(({ lat, lng }) => ({ lat, lng }))];
+  // Every day ends back at the office, so the way home is the last leg even once the stops are done.
+  if (targets.length === 0 && distanceKm(from, office) < AT_OFFICE_KM) return empty;
+  const waypoints = [from, ...targets.map(({ lat, lng }) => ({ lat, lng })), office];
 
   try {
     const { points, legs } = await router(waypoints);
-    return { points, source: "road", legs: targets.map(({ leadId }, index) => ({ leadId, ...legs[index] })) };
+    return {
+      points,
+      source: "road",
+      legs: targets.map(({ leadId }, index) => ({ leadId, ...legs[index] })),
+      home: legs[legs.length - 1],
+    };
   } catch (error) {
     console.warn(`Journey path for route day ${routeDayId} fell back to straight lines:`, error);
-    const legs = targets.map(({ leadId }, index) => {
-      const km = distanceKm(waypoints[index], waypoints[index + 1]);
-      return { leadId, km, minutes: Math.round(km * FALLBACK_MINUTES_PER_KM[mode]) };
+    const straight = waypoints.slice(1).map((point, index) => {
+      const km = distanceKm(waypoints[index], point);
+      return { km, minutes: Math.round(km * FALLBACK_MINUTES_PER_KM[mode]) };
     });
-    return { points: waypoints, source: "straight", legs };
+    const legs = targets.map(({ leadId }, index) => ({ leadId, ...straight[index] }));
+    return { points: waypoints, source: "straight", legs, home: straight[straight.length - 1] };
   }
 }
 

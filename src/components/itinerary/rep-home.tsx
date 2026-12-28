@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { SessionUser } from "@/lib/auth/config";
 import { loadJourneys } from "@/server/data/journeys";
+import { loadNotificationPrefs } from "@/server/data/notifications";
 import { findRepPlanId } from "@/server/data/plans";
 import { officeToday } from "@/server/dates";
 import { getRepFollowUps } from "@/server/follow-ups";
@@ -73,7 +74,7 @@ export async function RepHome({ user, requestedDate }: { user: SessionUser; requ
       />
     );
   }
-  const journeys = await loadJourneys(workspaceId, user.repId, plan.days);
+  const [journeys, prefs] = await Promise.all([loadJourneys(workspaceId, user.repId, plan.days), loadNotificationPrefs(user.id)]);
   return (
     <FollowUpsProvider followUps={followUps}>
       <ItineraryScreen
@@ -82,6 +83,7 @@ export async function RepHome({ user, requestedDate }: { user: SessionUser; requ
         startDate={pickStartDay(plan.days, today, requestedDate)}
         view="rep"
         journeys={journeys}
+        notificationsOn={prefs.enabled}
       />
     </FollowUpsProvider>
   );

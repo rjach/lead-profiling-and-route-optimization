@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { formatDistanceToNowStrict } from "date-fns";
-import { CircleCheck, LocateFixed, MapPin, Navigation, RotateCcw, Square } from "lucide-react";
+import { Building2, CircleCheck, LocateFixed, MapPin, Navigation, RotateCcw, Square } from "lucide-react";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toaster";
 import { OFFICE_TIME_ZONE } from "@/lib/config";
-import type { JourneyPath, JourneyView, TravelMode } from "@/server/types";
+import type { JourneyPath, JourneyView, OfficeView, TravelMode } from "@/server/types";
 import type { ItineraryStop } from "../itinerary-data";
 import type { JourneyState } from "./use-journey";
 
@@ -29,22 +29,27 @@ const TRAVEL_OPTIONS = [
   { value: "drive", label: "Riding" },
 ] as const;
 
+const at = (point: { lat: number; lng: number }) => `${point.lat},${point.lng}`;
+
 /**
- * Turn-by-turn navigation in Google Maps through the open stops in order, starting from where the
- * phone is. Google Maps then follows the rep live by itself.
+ * Turn-by-turn navigation in Google Maps from where the phone is, through the open stops in order
+ * and back to the office. Once every stop is done it leads straight home. Google Maps then follows
+ * the rep live by itself.
  */
-export function googleNavigationLink(stops: ItineraryStop[], mode: TravelMode): string | null {
-  const open = stops.filter((stop) => stop.status === "PLANNED").slice(0, MAX_GOOGLE_WAYPOINTS + 1);
-  const destination = open[open.length - 1];
-  if (!destination) return null;
+export function googleNavigationLink(stops: ItineraryStop[], mode: TravelMode, office: { lat: number; lng: number }): string {
+  const open = stops.filter((stop) => stop.status === "PLANNED").map(({ lead }) => lead);
+  // A long day does not fit in one link: it then ends at the last stop that fits, and the next
+  // link, opened from there, carries on and comes home.
+  const fitsHome = open.length <= MAX_GOOGLE_WAYPOINTS;
+  const between = fitsHome ? open : open.slice(0, MAX_GOOGLE_WAYPOINTS);
+  const destination = fitsHome ? office : open[MAX_GOOGLE_WAYPOINTS];
   const query = new URLSearchParams({
     api: "1",
-    destination: `${destination.lead.lat},${destination.lead.lng}`,
+    destination: at(destination),
     travelmode: GOOGLE_TRAVEL_MODE[mode],
     dir_action: "navigate",
   });
-  const between = open.slice(0, -1).map(({ lead }) => `${lead.lat},${lead.lng}`);
-  if (between.length > 0) query.set("waypoints", between.join("|"));
+  if (between.length > 0) query.set("waypoints", between.map(at).join("|"));
   return `https://www.google.com/maps/dir/?${query}`;
 }
 
@@ -98,16 +103,65 @@ function LiveDot() {
   );
 }
 
-function NextStop({ path, stops, mode }: { path: JourneyPath | null; stops: ItineraryStop[]; mode: TravelMode }) {
-  const next = nextLeg(path, stops);
-  if (!next) {
+function LegLength({ leg, mode }: { leg: { km: number; minutes: number }; mode: TravelMode }) {
+  return (
+    <>
+      <span className="font-mono tabular-nums text-fg">{kmFormat.format(leg.km)} km</span>, about{" "}
+      <span className="font-mono tabular-nums text-fg">{Math.max(1, leg.minutes)} min</span> {mode === "walk" ? "on foot" : "by road"}
+    </>
+  );
+}
+
+function WorkingOut() {
+  return (
+    <span className="inline-flex items-center gap-1.5 pl-2 text-fg-3">
+      <Spinner size={12} /> Working out the way
+    </span>
+  );
+}
+
+interface NextStopProps {
+  path: JourneyPath | null;
+  stops: ItineraryStop[];
+  mode: TravelMode;
+  office: OfficeView;
+}
+
+/** Every stop is done: the day still ends at the office. */
+function HeadHome({ path, stops, mode, office }: NextStopProps) {
+  // An answered path with no way home means the rep is already there.
+  if (path && !path.home) {
     return (
       <p className="flex items-center gap-2 text-body text-fg-2">
         <CircleCheck aria-hidden className="size-4 text-success-text" />
-        Every stop is done. End the journey to stop sharing your location.
+        Back at the office. End the journey to stop sharing your location.
       </p>
     );
   }
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="flex items-start gap-2 text-body text-fg-2">
+        <Building2 aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-3" />
+        <span>
+          Every stop is done. Head back to <span className="font-medium text-fg">{office.name}</span>
+          {path?.home ? (
+            <>
+              {", "}
+              <LegLength leg={path.home} mode={mode} />
+            </>
+          ) : (
+            <WorkingOut />
+          )}
+        </span>
+      </p>
+      <GoogleMapsButton stops={stops} mode={mode} office={office} label="Navigate back to the office" />
+    </div>
+  );
+}
+
+function NextStop({ path, stops, mode, office }: NextStopProps) {
+  const next = nextLeg(path, stops);
+  if (!next) return <HeadHome path={path} stops={stops} mode={mode} office={office} />;
   const { stop, leg } = next;
   return (
     <div className="flex flex-col gap-2">
@@ -116,31 +170,34 @@ function NextStop({ path, stops, mode }: { path: JourneyPath | null; stops: Itin
         {leg ? (
           <>
             {", "}
-            <span className="font-mono tabular-nums text-fg">{kmFormat.format(leg.km)} km</span>, about{" "}
-            <span className="font-mono tabular-nums text-fg">{Math.max(1, leg.minutes)} min</span> {mode === "walk" ? "on foot" : "by road"}
+            <LegLength leg={leg} mode={mode} />
           </>
         ) : (
-          <span className="inline-flex items-center gap-1.5 pl-2 text-fg-3">
-            <Spinner size={12} /> Working out the way
-          </span>
+          <WorkingOut />
         )}
       </p>
-      <GoogleMapsButton stops={stops} mode={mode} />
+      <p className="text-small text-fg-3">The route ends back at {office.name}.</p>
+      <GoogleMapsButton stops={stops} mode={mode} office={office} label="Navigate in Google Maps" />
     </div>
   );
 }
 
-function GoogleMapsButton({ stops, mode }: { stops: ItineraryStop[]; mode: TravelMode }) {
-  const href = googleNavigationLink(stops, mode);
-  if (!href) return null;
+interface GoogleMapsButtonProps {
+  stops: ItineraryStop[];
+  mode: TravelMode;
+  office: OfficeView;
+  label: string;
+}
+
+function GoogleMapsButton({ stops, mode, office, label }: GoogleMapsButtonProps) {
   return (
     <Button
       className={`${PHONE_SIZE} w-fit`}
       nativeButton={false}
       leadingIcon={<Navigation aria-hidden />}
-      render={<a href={href} target="_blank" rel="noreferrer" aria-label="Navigate the open stops in Google Maps, opens Google Maps" />}
+      render={<a href={googleNavigationLink(stops, mode, office)} target="_blank" rel="noreferrer" aria-label={`${label}, opens Google Maps`} />}
     >
-      Navigate in Google Maps
+      {label}
     </Button>
   );
 }
@@ -150,6 +207,7 @@ interface JourneyPanelProps {
   path: JourneyPath | null;
   stops: ItineraryStop[];
   mode: TravelMode;
+  office: OfficeView;
   onModeChange: (mode: TravelMode) => void;
 }
 
@@ -157,7 +215,7 @@ interface JourneyPanelProps {
  * Starting, following and ending the rep's day on the road. The route then begins where the rep
  * is, not at the office, and picks up from their new position after the app was closed.
  */
-export function JourneyPanel({ state, path, stops, mode, onModeChange }: JourneyPanelProps) {
+export function JourneyPanel({ state, path, stops, mode, office, onModeChange }: JourneyPanelProps) {
   const { journey, phase, error, start, end } = state;
   const [confirmingEnd, setConfirmingEnd] = React.useState(false);
 
@@ -178,7 +236,7 @@ export function JourneyPanel({ state, path, stops, mode, onModeChange }: Journey
           </p>
         </div>
         <TravelModeControl mode={mode} onModeChange={onModeChange} />
-        <NextStop path={path} stops={stops} mode={mode} />
+        <NextStop path={path} stops={stops} mode={mode} office={office} />
         <p className="text-small text-fg-3">
           The map follows you as you move. Google Maps keeps its own live directions; come back to Rounds to mark each visit. If
           Rounds closes, open it again and the journey carries on from where you are.
@@ -213,7 +271,7 @@ export function JourneyPanel({ state, path, stops, mode, onModeChange }: Journey
       <Shell icon={<MapPin />}>
         <div className="flex flex-col gap-1">
           <p className="text-body font-medium text-fg">Your journey is still on</p>
-          <p className="text-body text-fg-2">
+          <p className="text-body text-fg-2" suppressHydrationWarning>
             Last position {formatDistanceToNowStrict(new Date(journey.lastSeenAt), { addSuffix: true })}. Resume, and the route
             continues from where you are now.
           </p>
@@ -281,7 +339,8 @@ export function JourneyStatusLine({ journey, repName }: { journey: JourneyView |
     <p className="flex items-center gap-2 rounded-card bg-bg-subtle px-4 py-3 text-body text-fg-2">
       {journey.status === "ACTIVE" ? <LiveDot /> : <CircleCheck aria-hidden className="size-4 text-fg-3" />}
       {journey.status === "ACTIVE" ? (
-        <span>
+        // "48 seconds ago" has moved on by the time the browser takes over from the server.
+        <span suppressHydrationWarning>
           <span className="font-medium text-fg">{repName} is on the road.</span> Last position {lastSeen}.
         </span>
       ) : (
