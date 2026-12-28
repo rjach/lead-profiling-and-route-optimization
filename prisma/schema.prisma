@@ -118,6 +118,8 @@ model LeadSearchLock {
 enum PlanHorizon {
   WEEK
   MONTH
+  /// A number of working days the manager chose, stored in Plan.dayCount.
+  CUSTOM
 }
 
 enum VisitStatus {
@@ -322,6 +324,8 @@ model Plan {
   name        String
   startDate   DateTime
   horizon     PlanHorizon
+  /// Working days a CUSTOM plan covers. Unset for WEEK and MONTH, whose length comes from the dates.
+  dayCount    Int?
   repIds      String[]      @db.ObjectId
   office      OfficePin
   rules       PlanRules

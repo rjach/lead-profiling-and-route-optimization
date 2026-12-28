@@ -12,6 +12,8 @@ const FORECAST_DEBOUNCE_MS = 350;
 export interface ForecastInput {
   startDate: Day;
   horizon: PlanHorizon;
+  /** Working days of a CUSTOM plan. */
+  dayCount: number | null;
   shift: PlanShift;
   repIds: readonly string[];
 }
@@ -22,8 +24,9 @@ export type ForecastState =
   | { status: "ready"; forecast: PlanForecast }
   | { status: "failed" };
 
-function forecastUrl({ startDate, horizon, shift, repIds }: ForecastInput): string {
+function forecastUrl({ startDate, horizon, dayCount, shift, repIds }: ForecastInput): string {
   const query = new URLSearchParams({ startDate, horizon, shift, repIds: repIds.join(",") });
+  if (horizon === "CUSTOM" && dayCount !== null) query.set("dayCount", String(dayCount));
   return `/plans/forecast?${query}`;
 }
 

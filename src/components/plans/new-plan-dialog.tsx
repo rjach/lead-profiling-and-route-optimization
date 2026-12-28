@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addDays, format, isMonday, nextMonday } from "date-fns";
 import { PLAN_RULES_BY_SHIFT } from "@/lib/config";
-import { workingDays } from "@/lib/engine/calendar";
+import { MAX_CUSTOM_DAYS, MIN_CUSTOM_DAYS, workingDays } from "@/lib/engine/calendar";
 import { RepsSketch } from "@/components/shell/empty-visuals";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,13 +14,14 @@ import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NumberField } from "@/components/ui/number-field";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toaster";
 import { createPlan } from "@/server/plan-actions";
 import type { Day, PlanHorizon, PlanShift, RepView } from "@/server/types";
-import { dayAndMonth, monthAndYear, plural } from "./format";
+import { dayAndMonth, fullDay, monthAndYear, plural } from "./format";
 import { latestForecast, PlanEstimate, repShare, usePlanForecast } from "./plan-forecast";
 import { RepAvatar } from "./rep-identity";
 
@@ -30,7 +31,14 @@ const MAX_DAYS_AHEAD = 365;
 const HORIZON_OPTIONS = [
   { value: "WEEK", label: "7 days" },
   { value: "MONTH", label: "1 month" },
+  { value: "CUSTOM", label: "Custom" },
 ] as const;
+
+/** Two working weeks: a common length that is neither of the fixed choices. */
+const DEFAULT_CUSTOM_DAYS = 10;
+
+const isUsableDayCount = (count: number | null): count is number =>
+  count !== null && Number.isInteger(count) && count >= MIN_CUSTOM_DAYS && count <= MAX_CUSTOM_DAYS;
 
 const SHIFT_OPTIONS = [
   { value: "MORNING", label: "Morning, 09:00 to 12:00", description: `Up to ${PLAN_RULES_BY_SHIFT.MORNING.maxStopsPerDay} visits per rep each day` },
@@ -44,12 +52,16 @@ const toDay = (date: Date): Day => format(date, DAY_FORMAT);
 /** Planning starts on the coming Monday, or today when today is one. */
 const defaultStart = () => (isMonday(new Date()) ? new Date() : nextMonday(new Date()));
 
-const planDays = (start: Date, horizon: PlanHorizon): Day[] =>
-  workingDays(new Date(`${toDay(start)}T00:00:00.000Z`), horizon).map((day) => day.toISOString().slice(0, DAY_FORMAT.length));
+const planDays = (start: Date, horizon: PlanHorizon, dayCount: number | null): Day[] =>
+  workingDays(new Date(`${toDay(start)}T00:00:00.000Z`), horizon, dayCount).map((day) =>
+    day.toISOString().slice(0, DAY_FORMAT.length),
+  );
 
-/** The name the server gives a plan that is left unnamed. */
+/** The name the server gives a plan that is left unnamed. Mirrors `defaultPlanName`. */
 function suggestedName(days: Day[], horizon: PlanHorizon): string {
-  return horizon === "WEEK" ? `Week of ${dayAndMonth(days[0])}` : monthAndYear(days[Math.floor(days.length / 2)]);
+  if (horizon === "WEEK") return `Week of ${dayAndMonth(days[0])}`;
+  if (horizon === "MONTH") return monthAndYear(days[Math.floor(days.length / 2)]);
+  return days.length > 1 ? `${dayAndMonth(days[0])} to ${dayAndMonth(days[days.length - 1])}` : dayAndMonth(days[0]);
 }
 
 export interface NewPlanDialogProps {
@@ -108,14 +120,23 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
   const [name, setName] = React.useState("");
   const [start, setStart] = React.useState(defaultStart);
   const [horizon, setHorizon] = React.useState<PlanHorizon>("WEEK");
+  const [customDays, setCustomDays] = React.useState<number | null>(DEFAULT_CUSTOM_DAYS);
   const [shift, setShift] = React.useState<PlanShift>("MORNING");
   const [repIds, setRepIds] = React.useState(() => reps.map((rep) => rep.id));
   const [errors, setErrors] = React.useState<FieldErrors>({});
 
-  const days = planDays(start, horizon);
+  const custom = horizon === "CUSTOM";
+  // While the typed count is out of range, the last usable length keeps the preview steady.
+  const [lastUsableDays, setLastUsableDays] = React.useState(DEFAULT_CUSTOM_DAYS);
+  const dayCount = custom ? (isUsableDayCount(customDays) ? customDays : lastUsableDays) : null;
+  const days = planDays(start, horizon, dayCount);
+  const customInvalid = custom && !isUsableDayCount(customDays);
   // Selected reps stay in list order, so the request does not change when only the click order does.
   const orderedRepIds = reps.map((rep) => rep.id).filter((id) => repIds.includes(id));
-  const forecastState = usePlanForecast({ startDate: toDay(start), horizon, shift, repIds: orderedRepIds }, !building);
+  const forecastState = usePlanForecast(
+    { startDate: toDay(start), horizon, dayCount, shift, repIds: orderedRepIds },
+    !building && !customInvalid,
+  );
   const forecast = latestForecast(forecastState);
   const clearError = (field: string) => setErrors((current) => ({ ...current, [field]: "" }));
 
@@ -128,9 +149,10 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
     event.preventDefault();
     if (building) return;
     if (repIds.length === 0) return setErrors({ repIds: "Pick at least one rep for the plan." });
+    if (customInvalid) return setErrors({ dayCount: `Enter from ${MIN_CUSTOM_DAYS} to ${MAX_CUSTOM_DAYS} working days.` });
     onBuildingChange(true);
     try {
-      const result = await createPlan({ name, startDate: toDay(start), horizon, repIds, shift });
+      const result = await createPlan({ name, startDate: toDay(start), horizon, dayCount, repIds, shift });
       if (result.ok) {
         toast.success("Plan ready");
         // The dialog keeps its building state until the new page replaces it.
@@ -166,7 +188,13 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
           </div>
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <DialogClose render={<Button variant="ghost" disabled={building} />}>Cancel</DialogClose>
-            <Button variant="primary" type="submit" form={formId} loading={building} disabled={repIds.length === 0}>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              loading={building}
+              disabled={repIds.length === 0 || customInvalid}
+            >
               Make plan
             </Button>
           </div>
@@ -206,9 +234,43 @@ function NewPlanForm({ reps, building, onBuildingChange }: NewPlanFormProps) {
               />
             </Field>
             <Labelled label="Length">
-              <SegmentedControl aria-label="Plan length" fullWidth options={HORIZON_OPTIONS} value={horizon} onValueChange={setHorizon} />
+              <SegmentedControl
+                aria-label="Plan length"
+                fullWidth
+                options={HORIZON_OPTIONS}
+                value={horizon}
+                onValueChange={(next) => {
+                  clearError("dayCount");
+                  setHorizon(next);
+                }}
+              />
             </Labelled>
           </div>
+          {custom ? (
+            <Field
+              label="Working days"
+              error={errors.dayCount}
+              helper={`Monday to Friday, from ${MIN_CUSTOM_DAYS} to ${MAX_CUSTOM_DAYS}. Ends ${fullDay(days[days.length - 1])}.`}
+            >
+              <NumberField
+                name="dayCount"
+                value={customDays}
+                onValueChange={(next) => {
+                  clearError("dayCount");
+                  setCustomDays(next);
+                  if (isUsableDayCount(next)) setLastUsableDays(next);
+                }}
+                min={MIN_CUSTOM_DAYS}
+                max={MAX_CUSTOM_DAYS}
+                step={1}
+                unit="days"
+                placeholder="10"
+                invalid={Boolean(errors.dayCount) || customInvalid}
+                decrementLabel="One day fewer"
+                incrementLabel="One day more"
+              />
+            </Field>
+          ) : null}
           <Labelled label="Hours out each day">
             <RadioGroup aria-label="Hours out each day" options={SHIFT_OPTIONS} value={shift} onValueChange={(value) => setShift(value as PlanShift)} />
           </Labelled>

@@ -26,6 +26,15 @@ describe("workingDays", () => {
   it("does not spill past a short next month", () => {
     expect(iso(workingDays(new Date("2027-01-31T00:00:00Z"), "MONTH")).at(-1)).toBe("2027-02-26");
   });
+
+  it("covers the chosen number of working days for a custom length, kept in range", () => {
+    const days = workingDays(new Date("2027-01-04T00:00:00Z"), "CUSTOM", 7);
+    expect(days).toHaveLength(7);
+    expect(iso(days).at(-1)).toBe("2027-01-12");
+    expect(workingDays(new Date("2027-01-04T00:00:00Z"), "CUSTOM", 0)).toHaveLength(1);
+    expect(workingDays(new Date("2027-01-04T00:00:00Z"), "CUSTOM", 99)).toHaveLength(30);
+    expect(workingDays(new Date("2027-01-04T00:00:00Z"), "CUSTOM", null)).toHaveLength(5);
+  });
 });
 
 describe("weekdayKey", () => {

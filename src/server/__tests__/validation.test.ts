@@ -54,7 +54,7 @@ describe("parseCreatePlan", () => {
 
     expect(parsed).toEqual({
       ok: true,
-      data: { name: undefined, startDate: new Date("2026-12-28T00:00:00.000Z"), horizon: "WEEK", repIds: [REP_ID], shift: "MORNING" },
+      data: { name: undefined, startDate: new Date("2026-12-28T00:00:00.000Z"), horizon: "WEEK", dayCount: null, repIds: [REP_ID], shift: "MORNING" },
     });
   });
 
@@ -101,6 +101,22 @@ describe("defaultPlanName", () => {
   it("names a month after the month most of its days fall in", () => {
     expect(defaultPlanName("MONTH", workingDays(start, "MONTH"))).toBe("January 2027");
     expect(defaultPlanName("MONTH", workingDays(new Date("2027-03-01T00:00:00.000Z"), "MONTH"))).toBe("March 2027");
+  });
+
+  it("names a custom length after its first and last days", () => {
+    expect(defaultPlanName("CUSTOM", workingDays(start, "CUSTOM", 10))).toBe("28 Dec to 8 Jan");
+    expect(defaultPlanName("CUSTOM", workingDays(start, "CUSTOM", 1))).toBe("28 Dec");
+  });
+});
+
+describe("custom plan length", () => {
+  it("needs a working-day count from 1 to 30, and drops it for the fixed lengths", () => {
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 12 }, TODAY)).toMatchObject({ ok: true, data: { dayCount: 12 } });
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: "12" }, TODAY)).toMatchObject({ ok: true, data: { dayCount: 12 } });
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM" }, TODAY)).toMatchObject({ ok: false, fieldErrors: { dayCount: expect.any(String) } });
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 31 }, TODAY)).toMatchObject({ ok: false, fieldErrors: { dayCount: expect.any(String) } });
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 2.5 }, TODAY)).toMatchObject({ ok: false });
+    expect(parseCreatePlan({ ...validPlan, horizon: "WEEK", dayCount: 12 }, TODAY)).toMatchObject({ ok: true, data: { dayCount: null } });
   });
 });
 

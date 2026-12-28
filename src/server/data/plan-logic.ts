@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { PLAN_RULES_BY_SHIFT, type PlanShift } from "@/lib/config";
 import { scoreLead, workingDays, type PlanRules } from "@/lib/engine";
+import { MAX_CUSTOM_DAYS, MIN_CUSTOM_DAYS } from "@/lib/engine/calendar";
 
 import { fromDay, toDay } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
@@ -18,6 +19,13 @@ const trimmed = (value: unknown) => (typeof value === "string" ? value.trim() : 
 const emptyAsMissing = (value: unknown) => (trimmed(value) === "" ? undefined : trimmed(value));
 
 const nameTooLong = `Keep the plan name to ${PLAN_NAME_MAX_LENGTH} characters or fewer.`;
+const dayCountRange = `Enter from ${MIN_CUSTOM_DAYS} to ${MAX_CUSTOM_DAYS} working days.`;
+
+/** A typed count arrives as a number from the form and as text from the forecast URL. */
+const asCount = (value: unknown) => {
+  const clean = emptyAsMissing(value);
+  return typeof clean === "string" ? Number(clean) : clean;
+};
 
 /** A plan name typed by the manager. */
 export const planNameSchema = z.preprocess(
@@ -31,15 +39,26 @@ export const createPlanSchema = z.object({
   startDate: z
     .string("Pick the day the plan starts.")
     .refine((day) => fromDay(day) !== null, "Pick the day the plan starts."),
-  horizon: z.enum(["WEEK", "MONTH"], "Choose a week or a month."),
+  horizon: z.enum(["WEEK", "MONTH", "CUSTOM"], "Choose 7 days, 1 month or a custom length."),
+  /** Working days of a CUSTOM plan. Ignored for the fixed lengths. */
+  dayCount: z.preprocess(
+    asCount,
+    z.int(dayCountRange).min(MIN_CUSTOM_DAYS, dayCountRange).max(MAX_CUSTOM_DAYS, dayCountRange).optional(),
+  ),
   repIds: z.array(z.string(), "Pick at least one rep for the plan.").min(1, "Pick at least one rep for the plan."),
   shift: z.enum(["MORNING", "FULL_DAY"], "Choose a morning or a full day."),
+}).superRefine((input, context) => {
+  if (input.horizon === "CUSTOM" && input.dayCount === undefined) {
+    context.addIssue({ code: "custom", path: ["dayCount"], message: dayCountRange });
+  }
 });
 
 export type ParsedCreatePlan = {
   name?: string;
   startDate: Date;
   horizon: PlanHorizon;
+  /** Working days of a CUSTOM plan, null for the fixed lengths. */
+  dayCount: number | null;
   repIds: string[];
   shift: PlanShift;
 };
@@ -60,7 +79,8 @@ export function parseCreatePlan(input: unknown, today: Day): ActionResult<Parsed
     const message = "Pick a start date within the next year.";
     return fail(message, "invalid", { startDate: message });
   }
-  return ok({ ...parsed.data, startDate, repIds: [...new Set(parsed.data.repIds)] });
+  const dayCount = parsed.data.horizon === "CUSTOM" ? (parsed.data.dayCount ?? null) : null;
+  return ok({ ...parsed.data, dayCount, startDate, repIds: [...new Set(parsed.data.repIds)] });
 }
 
 /** What marking a stop may send. Leaving `note` out keeps the note already there. */
@@ -84,10 +104,15 @@ const monthAndYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "nu
  *
  * @param days - The plan's working days, in order
  * @returns "Week of 28 Dec" for a week. For a month, the month most of its
- *   days fall in, e.g. "January 2027" for 28 Dec to 27 Jan.
+ *   days fall in, e.g. "January 2027" for 28 Dec to 27 Jan. For a custom length, its first and
+ *   last days, e.g. "28 Dec to 8 Jan", or the one day.
  */
 export function defaultPlanName(horizon: PlanHorizon, days: Date[]): string {
   if (horizon === "WEEK") return `Week of ${dayAndMonth.format(days[0])}`;
+  if (horizon === "CUSTOM") {
+    const [first, last] = [days[0], days[days.length - 1]];
+    return days.length > 1 ? `${dayAndMonth.format(first)} to ${dayAndMonth.format(last)}` : dayAndMonth.format(first);
+  }
   const middleDay = days[Math.floor(days.length / 2)];
   return monthAndYear.format(middleDay);
 }
@@ -128,7 +153,7 @@ export function toPlanSummary(
   stopStatuses: VisitStatus[],
   repsById: ReadonlyMap<string, SalesRep>,
 ): PlanSummary {
-  const days = workingDays(plan.startDate, plan.horizon);
+  const days = workingDays(plan.startDate, plan.horizon, plan.dayCount);
   return {
     id: plan.id,
     name: plan.name,

@@ -242,6 +242,8 @@ export type CreatePlanInput = {
   name?: string;
   startDate: Day;
   horizon: PlanHorizon;
+  /** Working days of a CUSTOM plan, from 1 to 30. Left out or null for the fixed lengths. */
+  dayCount?: number | null;
   repIds: string[];
   shift: PlanShift;
 };
