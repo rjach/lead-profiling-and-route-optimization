@@ -9,7 +9,7 @@ export const ROLES = ["ADMIN", "REP"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Screens and routes a rep may open. Everything else in the app is for admins. */
-const REP_PATH_PREFIXES = ["/itinerary", "/notifications", "/api/live"] as const;
+const REP_PATH_PREFIXES = ["/itinerary", "/notifications", "/settings", "/api/live"] as const;
 
 /**
  * The role an account acts with. Accounts made before roles existed have none stored; every one of

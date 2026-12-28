@@ -6,7 +6,7 @@ import { teamTags } from "./cache-tags";
 import * as access from "./data/rep-access";
 import * as reps from "./data/reps";
 import { attempt, type ActionResult } from "./result";
-import type { RepAccessInput, RepInput } from "./types";
+import type { NewRepInput, NewRepLogin, RepAccessInput, RepInput } from "./types";
 
 /** Runs a rep change for the caller's team and refreshes the team's rep caches when it worked. */
 function refreshingReps<T>(task: string, change: (workspaceId: string) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
@@ -15,6 +15,16 @@ function refreshingReps<T>(task: string, change: (workspaceId: string) => Promis
     if (result.ok) updateTag(teamTags(workspaceId).reps);
     return result;
   });
+}
+
+/**
+ * Add a rep with a login of their own. The admin passes the email and password on to the rep, who
+ * signs in and is on the team at once. Admins only.
+ *
+ * @returns The new rep and their sign-in email, or field errors keyed by `name`, `phone`, `email`, `password`
+ */
+export async function addRepWithLogin(input: NewRepInput): Promise<ActionResult<NewRepLogin>> {
+  return refreshingReps("add the rep", (workspaceId) => access.createRepWithLogin(workspaceId, input));
 }
 
 /**

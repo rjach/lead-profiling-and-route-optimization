@@ -89,7 +89,7 @@ function AccessForm({ rep, mode, onDone }: AccessFormProps) {
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              placeholder="aarav@nepaworks.com"
+              placeholder="rep@yourcompany.com"
               value={email}
               onChange={(event) => {
                 setEmail(event.target.value);

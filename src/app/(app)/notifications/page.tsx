@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Settings } from "lucide-react";
 import { Inbox } from "@/components/notifications/inbox";
 import { LoadErrorBoundary } from "@/components/overview/load-error";
 import { InstallGuide } from "@/components/pwa/install-guide";
-import { PhoneAlerts } from "@/components/pwa/phone-alerts";
+import { NOTIFICATION_SETTINGS_HREF } from "@/components/shell/nav";
 import { PageContent, PageHeader } from "@/components/shell/page-header";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadNotifications } from "@/server/data/notifications";
 import { getSessionUser } from "@/server/session";
@@ -45,7 +48,7 @@ function Section({ id, title, description, children }: { id: string; title: stri
   );
 }
 
-/** Everyone's inbox, the switch for phone notifications, and how to install Rounds on a phone. */
+/** Everyone's inbox and how to install Rounds on a phone. What to be told about lives in Settings. */
 export default function NotificationsPage() {
   return (
     <>
@@ -60,8 +63,19 @@ export default function NotificationsPage() {
             </LoadErrorBoundary>
           </Section>
           <div className="flex flex-col gap-12">
-            <Section id="alerts" title="On this device">
-              <PhoneAlerts />
+            <Section
+              id="alerts"
+              title="Choose what you hear about"
+              description="Turn notifications on or off, pick the kinds you want, and show them on this device."
+            >
+              <Button
+                className="h-11 w-full sm:h-9 sm:w-fit"
+                leadingIcon={<Settings strokeWidth={1.5} />}
+                nativeButton={false}
+                render={<Link href={NOTIFICATION_SETTINGS_HREF} />}
+              >
+                Notification settings
+              </Button>
             </Section>
             <Section
               id="phone"

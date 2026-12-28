@@ -1,6 +1,15 @@
 import { z } from "zod";
 
 import { db } from "@/lib/db";
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  NOTIFICATION_KINDS,
+  isNotificationKind,
+  readNotificationPrefs,
+  wantsNotification,
+  type NotificationKind,
+  type NotificationPrefs,
+} from "@/lib/notification-kinds";
 
 import { isObjectId } from "../dates";
 import { fail, ok, type ActionResult } from "../result";
@@ -125,4 +134,39 @@ export async function deleteSubscriptionsByEndpoint(endpoints: readonly string[]
 export async function countSubscriptions(userId: string): Promise<number> {
   if (!isObjectId(userId)) return 0;
   return db.pushSubscription.count({ where: { userId } });
+}
+
+const prefsSchema = z.object({
+  enabled: z.boolean("Say whether notifications are on."),
+  muted: z.array(z.string()).max(NOTIFICATION_KINDS.length).transform((ids) => [...new Set(ids)].filter(isNotificationKind)),
+});
+
+/** @returns What one person chose, or everything on for an unknown id */
+export async function loadNotificationPrefs(userId: string): Promise<NotificationPrefs> {
+  if (!isObjectId(userId)) return DEFAULT_NOTIFICATION_PREFS;
+  const user = await db.user.findUnique({ where: { id: userId }, select: { notificationsOff: true, mutedNotifications: true } });
+  return user ? readNotificationPrefs(user) : DEFAULT_NOTIFICATION_PREFS;
+}
+
+/** Saves what one person chose. Kinds Rounds does not know are dropped rather than refused. */
+export async function saveNotificationPrefs(userId: string, input: unknown): Promise<ActionResult<NotificationPrefs>> {
+  const parsed = prefsSchema.safeParse(input);
+  if (!parsed.success) return fail("Rounds could not read those notification settings. Reload and try again.", "invalid");
+  const { enabled, muted } = parsed.data;
+  await db.user.update({ where: { id: userId }, data: { notificationsOff: !enabled, mutedNotifications: muted } });
+  return ok({ enabled, muted });
+}
+
+/**
+ * @param kind - The kind of message, or undefined for one everyone gets, like an invite
+ * @returns The people who want this kind of message, from those asked about
+ */
+export async function recipientsWanting(userIds: readonly string[], kind: NotificationKind | undefined): Promise<string[]> {
+  const recipients = [...new Set(userIds)].filter(isObjectId);
+  if (kind === undefined || recipients.length === 0) return recipients;
+  const users = await db.user.findMany({
+    where: { id: { in: recipients } },
+    select: { id: true, notificationsOff: true, mutedNotifications: true },
+  });
+  return users.filter((user) => wantsNotification(readNotificationPrefs(user), kind)).map((user) => user.id);
 }

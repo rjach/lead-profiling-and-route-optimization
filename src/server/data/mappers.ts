@@ -10,6 +10,7 @@ import type {
   PlanProgress,
   PlanRep,
   RepAccount,
+  RepJourneySummary,
   RepView,
   VisitStatus,
 } from "../types";
@@ -115,7 +116,12 @@ export function countProgress(statuses: VisitStatus[]): PlanProgress {
 }
 
 /** @returns The rep with visit counts taken from the statuses of all their stops */
-export function toRepView(rep: SalesRep, stopStatuses: VisitStatus[], account: RepAccount | null = null): RepView {
+export function toRepView(
+  rep: SalesRep,
+  stopStatuses: VisitStatus[],
+  account: RepAccount | null = null,
+  lastJourney: RepJourneySummary | null = null,
+): RepView {
   const progress = countProgress(stopStatuses);
   return {
     id: rep.id,
@@ -126,7 +132,9 @@ export function toRepView(rep: SalesRep, stopStatuses: VisitStatus[], account: R
     createdAt: rep.createdAt.toISOString(),
     plannedVisits: progress.planned,
     doneVisits: progress.visited,
+    closedVisits: progress.skipped + progress.notInterested,
     account,
+    lastJourney,
   };
 }
 

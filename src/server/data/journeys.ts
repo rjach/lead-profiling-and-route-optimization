@@ -102,7 +102,7 @@ export async function loadJourneys(
  *
  * @param input - `repId`, today's `date` "YYYY-MM-DD" and the current `point`
  */
-export async function startJourney(input: unknown, actor: Actor): Promise<ActionResult<JourneyView>> {
+export async function startJourney(input: unknown, actor: Actor, hooks: JourneyHooks = {}): Promise<ActionResult<JourneyView>> {
   const parsed = startSchema.safeParse(input);
   if (!parsed.success) return failFromZod(parsed.error);
   const { repId, date, point: here } = parsed.data;
@@ -126,6 +126,7 @@ export async function startJourney(input: unknown, actor: Actor): Promise<Action
     const created = await db.journey.create({
       data: { workspaceId, repId, date: day, lastPoint: here, lastSeenAt: now, startedAt: now, trail: [trailPoint(1)] },
     });
+    hooks.onStateChange?.(repId, "started", now);
     return ok(toJourneyView(created));
   }
   const segment = existing.segment + 1;
@@ -141,6 +142,8 @@ export async function startJourney(input: unknown, actor: Actor): Promise<Action
       ...(hasRoom ? { trail: { push: [trailPoint(segment)] } } : {}),
     },
   });
+  // Picking up a journey that was still on is the app reopening, not the rep heading out again.
+  if (existing.status !== "ACTIVE") hooks.onStateChange?.(repId, "started", now);
   return ok(toJourneyView(updated));
 }
 
@@ -191,8 +194,11 @@ export async function recordJourneyPoints(
   return ok({ stored: stored.length });
 }
 
+/** Lets the caller react when a rep really heads out or ends the day, such as telling the admins. */
+export type JourneyHooks = { onStateChange?: (repId: string, change: "started" | "ended", at: Date) => void };
+
 /** End a journey. Tracking stops and the rep is no longer shown as out. */
-export async function endJourney(journeyId: unknown, actor: Actor): Promise<ActionResult<JourneyView>> {
+export async function endJourney(journeyId: unknown, actor: Actor, hooks: JourneyHooks = {}): Promise<ActionResult<JourneyView>> {
   if (!isObjectId(journeyId)) return fail(NO_JOURNEY, "not_found");
   const journey = await db.journey.findFirst({
     where: { id: journeyId, workspaceId: actor.workspaceId },
@@ -200,9 +206,11 @@ export async function endJourney(journeyId: unknown, actor: Actor): Promise<Acti
   });
   if (!journey) return fail(NO_JOURNEY, "not_found");
   if (!actsFor(actor, journey.repId)) return forbidden(NOT_YOUR_JOURNEY);
+  const now = new Date();
   const updated = await db.journey.update({
     where: { id: journeyId },
-    data: journey.status === "ENDED" ? {} : { status: "ENDED", endedAt: new Date() },
+    data: journey.status === "ENDED" ? {} : { status: "ENDED", endedAt: now },
   });
+  if (journey.status !== "ENDED") hooks.onStateChange?.(journey.repId, "ended", now);
   return ok(toJourneyView(updated));
 }

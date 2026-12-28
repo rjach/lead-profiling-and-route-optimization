@@ -113,8 +113,21 @@ export type RepView = {
   plannedVisits: number;
   /** Stops marked VISITED across all plans. */
   doneVisits: number;
+  /** Stops marked SKIPPED or NOT_INTERESTED across all plans. */
+  closedVisits: number;
   /** The login the rep uses on their phone, or null when they have no app access. */
   account: RepAccount | null;
+  /** The last day the rep went out with the app tracking them, or null when they never have. */
+  lastJourney: RepJourneySummary | null;
+};
+
+/** One day on the road, as the admin checks on a rep. Full ISO timestamps. */
+export type RepJourneySummary = {
+  startedAt: string;
+  /** When the phone last reported where the rep was. */
+  lastSeenAt: string;
+  /** Null while the rep is still out. */
+  endedAt: string | null;
 };
 
 export type RepInput = { name: string; phone?: string | null; color: string };
@@ -337,12 +350,37 @@ export type NotificationView = {
   createdAt: string;
 };
 
+/** Whether a rep has Rounds open, as the Reps screen shows it. */
+export type RepPresence = {
+  /** True while their app has checked in within the last minute and a half. */
+  online: boolean;
+  /** Full ISO timestamp of the last time they had Rounds open, or null when they never have. */
+  lastActiveAt: string | null;
+};
+
+/** Every rep's presence, read fresh on each request, never cached. */
+export type TeamPresence = {
+  /** The server's clock when this was read, so "5 min ago" renders the same on server and phone. */
+  checkedAt: string;
+  byRep: Record<string, RepPresence>;
+};
+
 /** The sign-in a rep uses, as the Reps screen shows it. */
 export type RepAccount = {
   email: string;
   /** Full ISO timestamp, or null when they have never signed in. */
   lastSignInAt: string | null;
+  /** How many times they have signed in. */
+  signInCount: number;
+  /** When the admin made the login. Full ISO timestamp. */
+  createdAt: string;
 };
+
+/** A new rep with their own login, made by the admin in one step. */
+export type NewRepInput = { name: string; phone?: string | null; email: string; password: string };
+
+/** What the admin passes on to a new rep so they can sign in. */
+export type NewRepLogin = { repId: string; name: string; email: string };
 
 export type RepAccessInput = {
   repId: string;

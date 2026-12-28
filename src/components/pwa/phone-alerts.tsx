@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { BellOff, BellRing, CircleCheck } from "lucide-react";
+import { BellOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toaster";
 import { sendTestNotification, subscribePush, unsubscribePush, type PushSubscriptionJson } from "@/server/notification-actions";
 import { detectPlatform, deviceLabel, getServiceWorker, isInstalledApp, isPushSupported, vapidKeyBytes } from "./pwa-client";
@@ -77,12 +78,12 @@ const STATE_COPY: Record<Exclude<AlertState, "checking">, { title: string; body:
     body: "Rounds was told not to show notifications on this device. Allow them for this site in the browser or phone settings, then reload.",
   },
   off: {
-    title: "Notifications are off on this device",
-    body: "Turn them on to hear about new routes, changed routes and follow-ups, even when Rounds is closed.",
+    title: "Show notifications on this device",
+    body: "Off. Turn on to get them on this phone or computer even when Rounds is closed.",
   },
   on: {
-    title: "Notifications are on for this device",
-    body: "Each phone or computer is set up on its own. Turn them on wherever you use Rounds.",
+    title: "Show notifications on this device",
+    body: "On. Each phone or computer is set up on its own, so turn it on wherever you use Rounds.",
   },
 };
 
@@ -133,31 +134,33 @@ export function PhoneAlerts({ className }: { className?: string }) {
   }
 
   const copy = STATE_COPY[state];
-  const Icon = state === "on" ? CircleCheck : state === "off" ? BellRing : BellOff;
-  return (
-    <div className={cn("flex flex-col gap-4", className)}>
-      <div className="flex items-start gap-3">
-        <Icon className={cn("mt-0.5 size-5 shrink-0", state === "on" ? "text-success-text" : "text-fg-3")} aria-hidden />
-        <div className="flex flex-col gap-1" role="status">
-          <p className="text-title font-semibold text-fg">{copy.title}</p>
-          <p className="max-w-[60ch] text-body text-fg-2">{copy.body}</p>
-        </div>
-      </div>
-      {state === "off" ? (
-        <Button variant="primary" size="lg" className="h-11 w-full sm:h-10 sm:w-fit" loading={busy === "on"} onClick={() => void run("on")}>
-          Turn on notifications
-        </Button>
-      ) : null}
-      {state === "on" ? (
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button size="lg" className="h-11 sm:h-10" loading={busy === "test"} disabled={busy !== null} onClick={() => void run("test")}>
+  if (state === "on" || state === "off") {
+    return (
+      <div className={cn("flex flex-col gap-3", className)}>
+        <Switch
+          align="end"
+          label={copy.title}
+          description={busy === "on" ? "Asking this browser for permission" : busy === "off" ? "Turning off" : copy.body}
+          checked={state === "on"}
+          disabled={busy !== null}
+          onCheckedChange={(on) => void run(on ? "on" : "off")}
+        />
+        {state === "on" ? (
+          <Button size="lg" className="h-11 w-full sm:h-9 sm:w-fit" loading={busy === "test"} disabled={busy !== null} onClick={() => void run("test")}>
             Send a test notification
           </Button>
-          <Button variant="ghost" size="lg" className="h-11 sm:h-10" loading={busy === "off"} disabled={busy !== null} onClick={() => void run("off")}>
-            Turn off on this device
-          </Button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+    );
+  }
+  // Every state left explains why this device cannot show notifications.
+  return (
+    <div className={cn("flex items-start gap-3", className)}>
+      <BellOff className="mt-0.5 size-5 shrink-0 text-fg-3" aria-hidden />
+      <div className="flex flex-col gap-1" role="status">
+        <p className="text-body font-medium text-fg">{copy.title}</p>
+        <p className="max-w-[60ch] text-body text-fg-2">{copy.body}</p>
+      </div>
     </div>
   );
 }

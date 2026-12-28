@@ -92,7 +92,7 @@ function RepForm({ rep, usedColorIds, onSaved }: RepFormProps) {
             autoCapitalize="words"
             spellCheck={false}
             enterKeyHint="next"
-            placeholder="Aarav Shrestha"
+            placeholder="First and last name"
             value={name}
             onChange={(event) => {
               setName(event.target.value);

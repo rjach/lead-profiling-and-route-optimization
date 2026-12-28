@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 
 import { isObjectId } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
-import type { RepView, VisitStatus } from "../types";
+import type { RepJourneySummary, RepView, VisitStatus } from "../types";
 import { toRepView } from "./mappers";
 import { loadRepAccounts } from "./users";
 
@@ -51,13 +51,34 @@ export const repInputSchema = z.object({
   ),
 });
 
+/** The first palette colour nobody on the team uses yet, so a new rep stands out on the map. */
+export async function freeColor(workspaceId: string): Promise<string> {
+  const used = new Set((await db.salesRep.findMany({ where: { workspaceId }, select: { color: true } })).map((rep) => rep.color));
+  return (REP_COLORS.find((color) => !used.has(color.hex)) ?? REP_COLORS[used.size % REP_COLORS.length]).hex;
+}
+
 /** @returns The team's reps, oldest first, with planned and done visits across all plans */
 export async function loadReps(workspaceId: string): Promise<RepView[]> {
   const reps = await db.salesRep.findMany({ where: { workspaceId }, orderBy: { createdAt: "asc" } });
-  const [routeDays, accounts] = await Promise.all([
+  const [routeDays, accounts, journeys] = await Promise.all([
     db.routeDay.findMany({ where: { workspaceId }, select: { repId: true, stops: { select: { status: true } } } }),
     loadRepAccounts(reps.map((rep) => rep.id)),
+    db.journey.findMany({
+      where: { workspaceId },
+      orderBy: { startedAt: "desc" },
+      select: { repId: true, startedAt: true, lastSeenAt: true, endedAt: true },
+    }),
   ]);
+  // Newest first, so the first journey seen for a rep is their latest.
+  const lastJourneys = new Map<string, RepJourneySummary>();
+  for (const journey of journeys) {
+    if (lastJourneys.has(journey.repId)) continue;
+    lastJourneys.set(journey.repId, {
+      startedAt: journey.startedAt.toISOString(),
+      lastSeenAt: journey.lastSeenAt.toISOString(),
+      endedAt: journey.endedAt?.toISOString() ?? null,
+    });
+  }
   const statusesByRep = new Map<string, VisitStatus[]>();
   for (const day of routeDays) {
     const statuses = statusesByRep.get(day.repId) ?? [];
@@ -66,8 +87,15 @@ export async function loadReps(workspaceId: string): Promise<RepView[]> {
   }
   return reps.map((rep) => {
     const account = accounts.get(rep.id);
-    const view = account ? { email: account.email, lastSignInAt: account.lastSignInAt?.toISOString() ?? null } : null;
-    return toRepView(rep, statusesByRep.get(rep.id) ?? [], view);
+    const view = account
+      ? {
+          email: account.email,
+          lastSignInAt: account.lastSignInAt?.toISOString() ?? null,
+          signInCount: account.signInCount,
+          createdAt: account.createdAt.toISOString(),
+        }
+      : null;
+    return toRepView(rep, statusesByRep.get(rep.id) ?? [], view, lastJourneys.get(rep.id) ?? null);
   });
 }
 

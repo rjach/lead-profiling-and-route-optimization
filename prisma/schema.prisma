@@ -203,25 +203,36 @@ enum UserRole {
 
 /// Someone who can sign in to Rounds.
 model User {
-  id             String    @id @default(auto()) @map("_id") @db.ObjectId
+  id                 String    @id @default(auto()) @map("_id") @db.ObjectId
   /// Trimmed and lower-cased before saving, so lookups ignore case.
-  email          String    @unique
-  name           String
+  email              String    @unique
+  name               String
   /// scrypt hash with its salt and cost. Never the password itself.
-  passwordHash   String
+  passwordHash       String
   /// Unset on accounts made before roles existed: those were all admins, so they read as ADMIN.
-  role           UserRole?
+  role               UserRole?
   /// The team this account works in. An admin owns it; a rep was given access to it. Unset on
   /// accounts made before teams existed: an admin gets a new empty team at the next sign-in.
-  workspaceId    String?   @db.ObjectId
+  workspaceId        String?   @db.ObjectId
   /// The sales rep this login belongs to. Only set for REP accounts. Kept unique in code, because a
   /// Mongo unique index on an optional field rejects a second account without one.
-  repId          String?   @db.ObjectId
+  repId              String?   @db.ObjectId
   /// Raising this signs the user out everywhere: older session tokens stop matching.
-  sessionVersion Int       @default(0)
-  lastSignInAt   DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  sessionVersion     Int       @default(0)
+  lastSignInAt       DateTime?
+  /// When this person last had Rounds open: stamped by the poll an open tab sends, at most every
+  /// 30 seconds. The Reps screen reads it to show who is online.
+  lastActiveAt       DateTime?
+  /// Successful sign-ins. An admin reads it to see whether a rep uses the login they were given.
+  /// Unset on accounts made before it existed, which reads as 0.
+  signInCount        Int?
+  /// True when this person turned every notification off. Unset reads as on.
+  notificationsOff   Boolean?
+  /// Kinds of notification this person turned off (see src/lib/notification-kinds.ts). New kinds
+  /// start on, because only the ones turned off are stored.
+  mutedNotifications String[]
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@index([repId])
   @@index([workspaceId])

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import type { LivePoll } from "@/lib/live";
+import { markActive } from "@/server/data/users";
 import { getSessionUser } from "@/server/session";
 
 /** A burst of messages shows as a few toasts, not a wall of them. */
@@ -17,6 +18,8 @@ export async function GET(request: Request): Promise<Response> {
   if (!user) return Response.json({ error: "Sign in to Rounds to continue." }, { status: 401 });
 
   const now = new Date();
+  // A rep's open app is how the admin sees them online. A failed stamp must not cost the poll.
+  const stamping = user.role === "REP" ? markActive(user.id, now).catch((error: unknown) => console.warn("Could not stamp activity:", error)) : null;
   const sinceParam = new URL(request.url).searchParams.get("since");
   const since = sinceParam ? new Date(sinceParam) : null;
   const fresh =
@@ -29,6 +32,7 @@ export async function GET(request: Request): Promise<Response> {
         })
       : [];
 
+  await stamping;
   const body: LivePoll = { now: now.toISOString(), notifications: fresh.reverse() };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }
