@@ -5,9 +5,11 @@ import { after } from "next/server";
 
 import { mayOpenRouteDay } from "./access";
 import { planTag, teamTags } from "./cache-tags";
+import { receivesNotifications, VISITS_NEED_NOTIFICATIONS } from "./data/notifications";
 import * as plans from "./data/plans";
 import * as events from "./notifications/events";
-import { attempt, ok, type ActionResult } from "./result";
+import { readVapidConfig } from "./notifications/push";
+import { attempt, forbidden, ok, type ActionResult } from "./result";
 import { getRoadPath } from "./plans";
 import { getSessionUser } from "./session";
 import type { CreatePlanInput, ReplanResult, RoadPath, SetStopStatusInput, StopStatusResult } from "./types";
@@ -67,7 +69,8 @@ export async function renamePlan(id: string, name: string): Promise<ActionResult
 
 /**
  * Record how a visit went: PLANNED, VISITED, SKIPPED or NOT_INTERESTED. A rep may record stops on
- * their own routes; an admin on any. When the last open stop of a day is recorded, admins are told.
+ * their own routes, and only with notifications on; an admin on any. When the last open stop of a
+ * day is recorded, admins are told.
  *
  * @param input - Leaving `note` out keeps the note already there. An empty note clears it.
  * @returns The stop as saved, with its plan id
@@ -75,7 +78,13 @@ export async function renamePlan(id: string, name: string): Promise<ActionResult
 export async function setStopStatus(input: SetStopStatusInput): Promise<ActionResult<StopStatusResult>> {
   const result = await attempt(
     "save the visit",
-    (user) => refreshingPlan(() => plans.setStopStatus(input, user), (data) => data.planId)(user),
+    async (user) => {
+      // A server without push keys cannot send anything, so it cannot ask reps to turn them on.
+      if (user.role === "REP" && readVapidConfig() && !(await receivesNotifications(user.id))) {
+        return forbidden(VISITS_NEED_NOTIFICATIONS);
+      }
+      return refreshingPlan(() => plans.setStopStatus(input, user), (data) => data.planId)(user);
+    },
     "signed-in",
   );
   if (!result.ok) return result;
