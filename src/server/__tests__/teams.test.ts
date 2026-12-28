@@ -14,6 +14,16 @@ import { defaultTeamName } from "../data/workspaces";
 
 const TOKEN = "3519edfe-0f75-4a30-bfe4-7cbd89340b2c";
 
+const SHOE_OFFICE = {
+  name: "Gogo Jutta Ghar",
+  lat: 27.7,
+  lng: 85.3,
+  radiusKm: 4,
+  officeTypes: ["WHOLESALE"],
+  categories: ["SHOES"],
+  targets: ["shoe store", "sandal slipper shop"],
+};
+
 describe("office", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -22,14 +32,52 @@ describe("office", () => {
   });
 
   it("checks the office form and reports a missing position on the place search", () => {
-    expect(parseOfficeInput({ name: "  Gogo Jutta Ghar ", lat: 27.7, lng: 85.3 })).toEqual({
+    expect(parseOfficeInput({ ...SHOE_OFFICE, name: "  Gogo Jutta Ghar " })).toEqual({
       ok: true,
-      data: { name: "Gogo Jutta Ghar", lat: 27.7, lng: 85.3 },
+      data: {
+        office: { name: "Gogo Jutta Ghar", lat: 27.7, lng: 85.3 },
+        radiusKm: 4,
+        profile: { officeTypes: ["WHOLESALE"], categories: ["SHOES"], targets: ["shoe store", "sandal slipper shop"] },
+      },
     });
-    expect(parseOfficeInput({ name: "A", lat: 91, lng: 85.3 })).toMatchObject({
+    expect(parseOfficeInput({ ...SHOE_OFFICE, name: "A", lat: 91 })).toMatchObject({
       ok: false,
       fieldErrors: { name: expect.any(String), place: expect.any(String) },
     });
+  });
+
+  it("keeps the search radius in range and on half-kilometre steps", () => {
+    expect(parseOfficeInput({ ...SHOE_OFFICE, radiusKm: 6.3 })).toMatchObject({ ok: true, data: { radiusKm: 6.5 } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, radiusKm: 0.2 })).toMatchObject({ ok: false, fieldErrors: { radius: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, radiusKm: 80 })).toMatchObject({ ok: false, fieldErrors: { radius: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, radiusKm: undefined })).toMatchObject({ ok: false, fieldErrors: { radius: expect.any(String) } });
+  });
+
+  it("needs an office kind, a product line and business types that belong to those lines", () => {
+    expect(parseOfficeInput({ ...SHOE_OFFICE, officeTypes: ["SHOP"] })).toMatchObject({ ok: false, fieldErrors: { officeTypes: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, officeTypes: [] })).toMatchObject({ ok: false, fieldErrors: { officeTypes: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, officeTypes: ["RETAIL", "CUSTOM:franchise"] })).toMatchObject({
+      ok: true,
+      data: { profile: { officeTypes: ["RETAIL", "CUSTOM:franchise"] } },
+    });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, officeTypes: ["CUSTOM:x"] })).toMatchObject({ ok: false, fieldErrors: { officeTypes: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, categories: ["PANTRY"] })).toMatchObject({ ok: false, fieldErrors: { categories: expect.any(String) } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, categories: [] })).toMatchObject({ ok: false, fieldErrors: { categories: expect.any(String) } });
+    expect(
+      parseOfficeInput({
+        ...SHOE_OFFICE,
+        officeTypes: ["WHOLESALE", "RETAIL"],
+        categories: ["SHOES", "CUSTOM:school bags"],
+        targets: ["shoe store", "custom:school bags|shop"],
+      }),
+    ).toMatchObject({ ok: true, data: { profile: { categories: ["SHOES", "CUSTOM:school bags"] } } });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, targets: [] })).toMatchObject({ ok: false, fieldErrors: { targets: expect.any(String) } });
+    // A cleaning search can never be saved under shoes, even from a stale form.
+    expect(parseOfficeInput({ ...SHOE_OFFICE, targets: ["shoe store", "cleaning supplies"] })).toMatchObject({
+      ok: false,
+      fieldErrors: { targets: expect.any(String) },
+    });
+    expect(parseOfficeInput({ ...SHOE_OFFICE, targets: ["shoe store", "shoe store"] })).toMatchObject({ ok: false });
   });
 
   it("only sends Google search text, place IDs and session tokens that look right", () => {
@@ -72,6 +120,9 @@ describe("office", () => {
           displayName: { text: "Gogo Jutta Ghar" },
           formattedAddress: "P856+3Q9, Ason, Kathmandu 44600, Nepal",
           location: { latitude: 27.7076, longitude: 85.3112 },
+          types: ["shoe_store", "store", "point_of_interest"],
+          primaryType: "shoe_store",
+          primaryTypeDisplayName: { text: "Shoe store" },
         }),
       ).mockResolvedValueOnce(Response.json({ id: "ChIJgogo000001" })),
     );
@@ -81,6 +132,11 @@ describe("office", () => {
       address: "Ason, Kathmandu 44600, Nepal",
       lat: 27.7076,
       lng: 85.3112,
+      types: ["shoe_store", "store", "point_of_interest"],
+      primaryType: "shoe_store",
+      primaryTypeLabel: "Shoe store",
+      summary: null,
+      reviewText: "",
     });
     await expect(placeDetail("key", "ChIJgogo000001", TOKEN)).rejects.toThrow("without a position");
   });

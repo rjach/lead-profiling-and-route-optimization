@@ -11,6 +11,7 @@ import { LeadMarker, OfficeMarker, YouMarker } from "./map-markers";
 import { FollowButton, FollowYou } from "./map-follow";
 import { MapLabels } from "./map-labels";
 import { MapRouteLine } from "./map-route-line";
+import { MapSearchArea } from "./map-search-area";
 import { MapViewport } from "./map-viewport";
 import { MapZoomControls } from "./map-zoom-controls";
 import { markerSize } from "./marker-icons";
@@ -47,6 +48,7 @@ export default function LeadMapCanvas({
   you = null,
   showOffice = true,
   follow = false,
+  searchRadiusKm,
 }: Omit<LeadMapProps, "className">) {
   const [map, setMap] = React.useState<LeafletMap | null>(null);
   const [following, setFollowing] = React.useState(true);
@@ -86,6 +88,7 @@ export default function LeadMapCanvas({
       >
         <AttributionControl prefix={false} />
         <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={MAX_ZOOM} />
+        {searchRadiusKm ? <MapSearchArea office={office} radiusKm={searchRadiusKm} /> : null}
         {drawnRoutes.map((route) => (
           <MapRouteLine key={route.id} route={route} />
         ))}
@@ -107,6 +110,7 @@ export default function LeadMapCanvas({
           routes={drawnRoutes}
           fitTo={fitTo}
           showOffice={showOffice}
+          searchRadiusKm={searchRadiusKm}
           holdFrame={follow}
           selectedLeadId={selectedLeadId}
           dragging={!(pageScroll && isTouch)}

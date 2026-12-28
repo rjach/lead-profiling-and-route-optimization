@@ -15,6 +15,7 @@ import { FindMoreDialog } from "./find-more-dialog";
 import { readDialogPreview } from "./find-more-previews";
 import { LeadDetailPanel } from "./lead-detail";
 import {
+  categoriesInUse,
   filterLeads,
   listActiveFilters,
   NO_FILTERS,
@@ -147,6 +148,7 @@ export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }:
   const preview = readDialogPreview(useSearchParams().get(PARAM.find));
   const clock = useOfficeClock(now);
   const { matching, bandCounts } = useVisibleLeads(leads, filters, clock);
+  const categories = React.useMemo(() => categoriesInUse(leads), [leads]);
   const sorted = React.useMemo(() => sortLeads(matching, sort), [matching, sort]);
   const activeFilters = React.useMemo(() => listActiveFilters(filters), [filters]);
   const viewKey = React.useMemo(() => JSON.stringify([filters, sort]), [filters, sort]);
@@ -187,6 +189,7 @@ export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }:
             filters={filters}
             onFiltersChange={setFilters}
             bandCounts={bandCounts}
+            categories={categories}
             activeFilters={activeFilters}
             resultCount={matching.length}
             totalCount={leads.length}

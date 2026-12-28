@@ -1,9 +1,11 @@
 import type { LatLng } from "@/lib/geo";
 import type { WeeklyHours } from "@/lib/leads/opening-hours";
 
+/** A product line id from `src/lib/leads/catalog.ts`, such as "SHOES" or "CLEANING". */
+export type ProductCategory = string;
+
 // String-literal copies of the Prisma enums, so the engine stays free of
 // `@prisma/client` while its output still saves without reshaping.
-export type ProductCategory = "PACKAGING" | "CLEANING" | "PANTRY";
 export type PlanHorizon = "WEEK" | "MONTH";
 export type BacklogReason = "TOO_FAR" | "HOURS_DO_NOT_FIT" | "HORIZON_FULL";
 export type Band = "HIGH" | "MEDIUM" | "LOW";

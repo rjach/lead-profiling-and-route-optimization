@@ -41,6 +41,8 @@ export type LeadMapProps = {
   follow?: boolean;
   /** False hides the office pin, for a route that starts where the rep is. */
   showOffice?: boolean;
+  /** Draws the lead search area as a dashed ring around the office, and frames the map to hold all of it. */
+  searchRadiusKm?: number;
   /** For a map inside a scrolling page: one finger or the wheel scrolls the page, two fingers move the map. */
   pageScroll?: boolean;
   className?: string;

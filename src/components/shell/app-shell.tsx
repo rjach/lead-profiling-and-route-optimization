@@ -91,7 +91,10 @@ export function AppShell({
         <CommandPalette />
       </React.Suspense>
       <ServiceWorkerBridge />
-      <LiveUpdates />
+      {/* usePathname() reads the URL at request time, so it must not block the page's prerender. */}
+      <React.Suspense fallback={null}>
+        <LiveUpdates />
+      </React.Suspense>
     </div>
     </UserProvider>
   );

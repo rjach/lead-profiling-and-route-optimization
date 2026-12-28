@@ -72,7 +72,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           <Input
             name="name"
             autoComplete="name"
-            placeholder="Asha Gurung"
+            placeholder="First and last name"
             defaultValue={state.values?.name}
             key={`name-${state.values?.name ?? ""}`}
             required
@@ -90,7 +90,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
           autoComplete={mode === "signin" ? "username" : "email"}
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="asha@nepaworks.com"
+          placeholder="you@yourcompany.com"
           defaultValue={state.values?.email}
           key={`email-${state.values?.email ?? ""}`}
           required

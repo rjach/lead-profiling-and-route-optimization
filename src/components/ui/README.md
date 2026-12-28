@@ -101,7 +101,7 @@ Props: `label` (required), `optional?`, `helper?`, `error?` (replaces the helper
 
 ```tsx
 <Field label="Work email" error={errors.email} helper="Used for the daily route email.">
-  <Input type="email" name="email" autoComplete="email" placeholder="asha@nepaworks.com" />
+  <Input type="email" name="email" autoComplete="email" placeholder="you@yourcompany.com" />
 </Field>
 ```
 
@@ -115,7 +115,7 @@ Props: every `<input>` prop, plus `invalid?`, `leading?` and `trailing?` (icon o
 
 ```tsx
 <Field label="Search leads" hideLabel>
-  <Input type="search" name="q" placeholder="Hotel Shanker, Lazimpat" leading={<Search aria-hidden />} />
+  <Input type="search" name="q" placeholder="Shop name or street" leading={<Search aria-hidden />} />
 </Field>
 ```
 
@@ -129,7 +129,7 @@ Props: every `<textarea>` prop, plus `invalid?`. `rows` defaults to 3.
 
 ```tsx
 <Field label="Visit notes" optional>
-  <Textarea name="notes" placeholder="Ask for Mr. Karki at the back entrance." />
+  <Textarea name="notes" placeholder="Ask for the owner at the back entrance." />
 </Field>
 ```
 
@@ -221,6 +221,23 @@ Props: `options: { value, label, description?, disabled? }[]`, `value?`, `defaul
 />
 ```
 
+## ChoiceChips
+
+```ts
+import { ChoiceChips } from "@/components/ui/choice-chips"; // client
+```
+
+One choice from a handful that read better as words than as a menu (kind of office, product line). Built on Base UI Radio, so arrow keys move between chips. Props: `options: { value, label, tag?, disabled? }[]`, `value` (null while unchosen), `onValueChange(value)`, `aria-label` or `aria-labelledby`, `aria-describedby?`, `invalid?`, `disabled?`.
+
+```tsx
+<ChoiceChips
+  aria-label="Kind of office"
+  value={officeType}
+  onValueChange={setOfficeType}
+  options={[{ value: "WHOLESALE", label: "Wholesale" }, { value: "RETAIL", label: "Retail", tag: "Suggested" }]}
+/>
+```
+
 ## SegmentedControl
 
 ```ts
@@ -272,7 +289,7 @@ import { Dialog, DialogTrigger, DialogContent, DialogClose } from "@/components/
     title="Add rep"
     footer={<><DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose><Button variant="primary" onClick={save}>Add rep</Button></>}
   >
-    <Field label="Full name"><Input name="name" placeholder="Bikram Thapa" /></Field>
+    <Field label="Full name"><Input name="name" placeholder="First and last name" /></Field>
   </DialogContent>
 </Dialog>
 ```

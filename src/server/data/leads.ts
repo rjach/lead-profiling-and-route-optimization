@@ -1,4 +1,3 @@
-import { LEAD_SEARCH_RADIUS_KM } from "@/lib/config";
 import { db } from "@/lib/db";
 import {
   countReadyCandidates,
@@ -7,17 +6,26 @@ import {
   type FindMoreLeadsResult,
 } from "@/lib/leads/find-more-leads";
 import { createGooglePlacesClient } from "@/lib/leads/google-places";
+import { searchLabelsFor } from "@/lib/leads/catalog";
 import { LeadSearchBusyError } from "@/lib/leads/search-lock";
 import { countOpenSearches, type SearchArea } from "@/lib/leads/search-tasks";
 
 import { isObjectId, toDay } from "../dates";
 import { fail, ok, type ActionResult } from "../result";
-import type { LeadDetail, LeadSearchStatus, LeadSummary, LeadView, LeadVisit, OfficeView } from "../types";
+import type { LeadDetail, LeadSearchStatus, LeadSummary, LeadView, LeadVisit } from "../types";
 import { byPointsThenDistance, REMOVED_REP_NAME, summariseLeads, toLeadView } from "./mappers";
-import { loadOffice, NO_OFFICE } from "./workspaces";
+import { loadOffice, loadWorkspace, NO_OFFICE } from "./workspaces";
 
-function searchAreaAround(office: OfficeView): SearchArea {
-  return { office, radiusKm: LEAD_SEARCH_RADIUS_KM };
+/**
+ * Where and for what a team searches: around its office, out to its own radius, running only the
+ * business types it chose (or the original searches for a team that has not chosen yet).
+ *
+ * @returns The area, or null until the team has an office
+ */
+async function loadSearchArea(workspaceId: string): Promise<SearchArea | null> {
+  const team = await loadWorkspace(workspaceId);
+  if (!team?.office) return null;
+  return { office: team.office, radiusKm: team.radiusKm, labels: searchLabelsFor(team.profile) };
 }
 
 /**
@@ -72,9 +80,8 @@ export async function loadLeadSummary(workspaceId: string): Promise<LeadSummary>
 
 /** @returns How many leads can be added for free, and how many searches are still unrun */
 export async function loadLeadSearchStatus(workspaceId: string): Promise<LeadSearchStatus> {
-  const office = await loadOffice(workspaceId);
-  if (!office) return { readyWithoutSearching: 0, openSearches: 0 };
-  const area = searchAreaAround(office);
+  const area = await loadSearchArea(workspaceId);
+  if (!area) return { readyWithoutSearching: 0, openSearches: 0 };
   const [readyWithoutSearching, openSearches] = await Promise.all([
     countReadyCandidates(db, area, workspaceId),
     countOpenSearches(db, area),
@@ -100,13 +107,13 @@ export async function runFindMoreLeads(workspaceId: string, count: unknown): Pro
   if (!apiKey) {
     return fail("Lead search is not set up yet. Ask whoever runs Rounds to add the Google key, then try again.");
   }
-  const office = await loadOffice(workspaceId);
-  if (!office) return fail(NO_OFFICE, "invalid");
+  const area = await loadSearchArea(workspaceId);
+  if (!area) return fail(NO_OFFICE, "invalid");
   try {
     const result = await findMoreLeads(count, {
       db,
       places: createGooglePlacesClient(apiKey),
-      area: searchAreaAround(office),
+      area,
       workspaceId,
     });
     if (result.stoppedBecause === "search_failed" && result.added === 0) {
