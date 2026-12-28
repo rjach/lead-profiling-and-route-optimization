@@ -32,27 +32,16 @@ describe("googleNavigationLink", () => {
   const stop = (order: number, status = "PLANNED") =>
     ({ order, status, leadId: String(order), lead: { lat: 27.7 + order / 100, lng: 85.3 } }) as unknown as ItineraryStop;
 
-  const office = { lat: 27.6, lng: 85.2 };
-
-  it("navigates through the open stops in order and back to the office, from wherever the phone is", () => {
-    const url = new URL(googleNavigationLink([stop(1, "VISITED"), stop(2), stop(3)], "walk", office));
+  it("navigates through the open stops in order, from wherever the phone is", () => {
+    const url = new URL(googleNavigationLink([stop(1, "VISITED"), stop(2), stop(3)], "walk") ?? "");
     expect(url.searchParams.get("origin")).toBeNull();
-    expect(url.searchParams.get("waypoints")).toBe("27.72,85.3|27.73,85.3");
-    expect(url.searchParams.get("destination")).toBe("27.6,85.2");
+    expect(url.searchParams.get("waypoints")).toBe("27.72,85.3");
+    expect(url.searchParams.get("destination")).toBe("27.73,85.3");
     expect(url.searchParams.get("travelmode")).toBe("walking");
     expect(url.searchParams.get("dir_action")).toBe("navigate");
   });
 
-  it("leads straight back to the office once every stop is done", () => {
-    const url = new URL(googleNavigationLink([stop(1, "VISITED")], "drive", office));
-    expect(url.searchParams.get("waypoints")).toBeNull();
-    expect(url.searchParams.get("destination")).toBe("27.6,85.2");
-  });
-
-  it("ends at the tenth stop when the office does not fit in one link", () => {
-    const stops = Array.from({ length: 12 }, (_, index) => stop(index + 1));
-    const url = new URL(googleNavigationLink(stops, "drive", office));
-    expect(url.searchParams.get("waypoints")?.split("|")).toHaveLength(9);
-    expect(url.searchParams.get("destination")).toBe("27.8,85.3");
+  it("has nothing to open when every stop is done", () => {
+    expect(googleNavigationLink([stop(1, "VISITED")], "drive")).toBeNull();
   });
 });

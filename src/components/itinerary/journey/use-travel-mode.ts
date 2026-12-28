@@ -7,13 +7,11 @@ const STORAGE_KEY = "rounds.travel-mode";
 const CHANGE_EVENT = "rounds:travel-mode";
 const DEFAULT_MODE: TravelMode = "drive";
 
-/** @returns The mode this phone picked, or null when it never picked one */
-function readStored(): TravelMode | null {
+function read(): TravelMode {
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === "walk" || stored === "drive" ? stored : null;
+    return localStorage.getItem(STORAGE_KEY) === "walk" ? "walk" : DEFAULT_MODE;
   } catch {
-    return null;
+    return DEFAULT_MODE;
   }
 }
 
@@ -26,14 +24,9 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
-/**
- * Walking or riding, remembered on this phone so the rep picks it once.
- *
- * @param planned - How the plan expects the rep to travel, used until the rep picks
- */
-export function useTravelMode(planned: TravelMode = DEFAULT_MODE): [TravelMode, (mode: TravelMode) => void] {
-  const stored = React.useSyncExternalStore(subscribe, readStored, () => null);
-  const mode = stored ?? planned;
+/** Walking or driving, remembered on this phone so the rep picks it once. */
+export function useTravelMode(): [TravelMode, (mode: TravelMode) => void] {
+  const mode = React.useSyncExternalStore(subscribe, read, () => DEFAULT_MODE);
   const setMode = React.useCallback((next: TravelMode) => {
     try {
       localStorage.setItem(STORAGE_KEY, next);

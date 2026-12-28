@@ -146,8 +146,6 @@ export type PlanSummary = {
   /** Last working day of the plan. */
   endDate: Day;
   horizon: PlanHorizon;
-  /** How the reps get between stops. Sets the pace, the stop order and the directions. */
-  travelMode: TravelMode;
   repCount: number;
   /** In the order the plan stores them. */
   reps: PlanRep[];
@@ -248,8 +246,6 @@ export type CreatePlanInput = {
   dayCount?: number | null;
   repIds: string[];
   shift: PlanShift;
-  /** How the reps get between stops. Left out: riding. */
-  travelMode?: TravelMode;
 };
 
 export type SetStopStatusInput = {
@@ -442,13 +438,8 @@ export type TravelMode = "walk" | "drive";
 /** A position from the phone, as sent while a journey is on. */
 export type JourneyPointInput = { lat: number; lng: number; at: string };
 
-/** The way from where the rep is through the stops still open, in plan order, and back to the office. */
+/** The way from where the rep is through the stops still open, in plan order. */
 export type JourneyPath = RoadPath & {
   /** One per open stop, in order: the drive to it from the point before. */
   legs: { leadId: string; km: number; minutes: number }[];
-  /**
-   * The way back to the office from the last open stop, or from the rep once every stop is done.
-   * Null when the rep is already back at the office, or there is no day to follow.
-   */
-  home: { km: number; minutes: number } | null;
 };

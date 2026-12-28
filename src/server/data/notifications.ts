@@ -148,23 +148,6 @@ export async function loadNotificationPrefs(userId: string): Promise<Notificatio
   return user ? readNotificationPrefs(user) : DEFAULT_NOTIFICATION_PREFS;
 }
 
-/**
- * Shown when a rep tries to record a visit without notifications. Reps must hear about a changed
- * route the moment it happens, so recording visits is how the app makes sure they will.
- */
-export const VISITS_NEED_NOTIFICATIONS =
-  "Turn on notifications to record visits. Open Settings, then Notifications, and switch them on for this phone.";
-
-/**
- * @returns Whether notifications reach this person: switched on in their settings, with at least
- *   one phone or computer signed up to receive them
- */
-export async function receivesNotifications(userId: string): Promise<boolean> {
-  if (!isObjectId(userId)) return false;
-  const [prefs, devices] = await Promise.all([loadNotificationPrefs(userId), db.pushSubscription.count({ where: { userId } })]);
-  return prefs.enabled && devices > 0;
-}
-
 /** Saves what one person chose. Kinds Rounds does not know are dropped rather than refused. */
 export async function saveNotificationPrefs(userId: string, input: unknown): Promise<ActionResult<NotificationPrefs>> {
   const parsed = prefsSchema.safeParse(input);

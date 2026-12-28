@@ -1,7 +1,7 @@
 import type { Lead, Plan, RouteDay, RouteStop, SalesRep } from "@prisma/client";
 import { z } from "zod";
 
-import { PLAN_RULES_BY_SHIFT, readTravelMode, TRAVEL_MODES, type PlanShift, type PlanTravelMode } from "@/lib/config";
+import { PLAN_RULES_BY_SHIFT, type PlanShift } from "@/lib/config";
 import { scoreLead, workingDays, type PlanRules } from "@/lib/engine";
 import { MAX_CUSTOM_DAYS, MIN_CUSTOM_DAYS } from "@/lib/engine/calendar";
 
@@ -47,8 +47,6 @@ export const createPlanSchema = z.object({
   ),
   repIds: z.array(z.string(), "Pick at least one rep for the plan.").min(1, "Pick at least one rep for the plan."),
   shift: z.enum(["MORNING", "FULL_DAY"], "Choose a morning or a full day."),
-  /** How the reps get between stops. Left out by older callers, which planned for riding. */
-  travelMode: z.preprocess(emptyAsMissing, z.enum(TRAVEL_MODES, "Choose walk or ride.").default("drive")),
 }).superRefine((input, context) => {
   if (input.horizon === "CUSTOM" && input.dayCount === undefined) {
     context.addIssue({ code: "custom", path: ["dayCount"], message: dayCountRange });
@@ -63,7 +61,6 @@ export type ParsedCreatePlan = {
   dayCount: number | null;
   repIds: string[];
   shift: PlanShift;
-  travelMode: PlanTravelMode;
 };
 
 /**
@@ -125,10 +122,7 @@ export function shiftOf(rules: PlanRules): PlanShift | null {
   const shifts = Object.keys(PLAN_RULES_BY_SHIFT) as PlanShift[];
   const matches = (shift: PlanShift) => {
     const preset = PLAN_RULES_BY_SHIFT[shift];
-    // The pace follows how the reps travel, not the shift, so it is left out of the comparison.
-    return (Object.keys(preset) as (keyof PlanRules)[])
-      .filter((key) => key !== "minutesPerKm")
-      .every((key) => preset[key] === rules[key]);
+    return (Object.keys(preset) as (keyof PlanRules)[]).every((key) => preset[key] === rules[key]);
   };
   return shifts.find(matches) ?? null;
 }
@@ -166,7 +160,6 @@ export function toPlanSummary(
     startDate: toDay(plan.startDate),
     endDate: toDay(days[days.length - 1]),
     horizon: plan.horizon,
-    travelMode: readTravelMode(plan.travelMode),
     repCount: plan.repIds.length,
     reps: plan.repIds.map((repId) => toPlanRep(repId, repsById.get(repId))),
     dayCount: days.length,

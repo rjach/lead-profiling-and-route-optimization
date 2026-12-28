@@ -3,7 +3,7 @@
 import * as React from "react";
 import { PLAN_RULES_BY_SHIFT } from "@/lib/config";
 import { Spinner } from "@/components/ui/spinner";
-import type { Day, PlanForecast, PlanHorizon, PlanShift, TravelMode } from "@/server/types";
+import type { Day, PlanForecast, PlanHorizon, PlanShift } from "@/server/types";
 import { fullDay, plural } from "./format";
 
 /** Long enough that clicking through several reps asks the server once, short enough to feel live. */
@@ -15,7 +15,6 @@ export interface ForecastInput {
   /** Working days of a CUSTOM plan. */
   dayCount: number | null;
   shift: PlanShift;
-  travelMode: TravelMode;
   repIds: readonly string[];
 }
 
@@ -25,8 +24,8 @@ export type ForecastState =
   | { status: "ready"; forecast: PlanForecast }
   | { status: "failed" };
 
-function forecastUrl({ startDate, horizon, dayCount, shift, travelMode, repIds }: ForecastInput): string {
-  const query = new URLSearchParams({ startDate, horizon, shift, travelMode, repIds: repIds.join(",") });
+function forecastUrl({ startDate, horizon, dayCount, shift, repIds }: ForecastInput): string {
+  const query = new URLSearchParams({ startDate, horizon, shift, repIds: repIds.join(",") });
   if (horizon === "CUSTOM" && dayCount !== null) query.set("dayCount", String(dayCount));
   return `/plans/forecast?${query}`;
 }

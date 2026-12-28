@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { nextDayWithStops, pickCurrentPlan, routesOn } from "../data/overview";
-import { osrmRouteUrl, osrmTableUrl, parseOsrmRoute, parseOsrmTable } from "../data/road-path";
+import { osrmRouteUrl, parseOsrmRoute } from "../data/road-path";
 import type { PlanSummary, PlanView } from "../types";
 
 const summary = (id: string, startDate: string, endDate: string) => ({ id, startDate, endDate }) as PlanSummary;
@@ -59,28 +59,5 @@ describe("OSRM", () => {
     expect(parseOsrmRoute({ code: "NoRoute", routes: [] })).toBeNull();
     expect(parseOsrmRoute({ routes: [{ geometry: { coordinates: [[85.3, "x"], [1, 2]] } }] })).toBeNull();
     expect(parseOsrmRoute(null)).toBeNull();
-  });
-});
-
-describe("osrm table", () => {
-  const places = [
-    { lat: 27.7, lng: 85.3 },
-    { lat: 27.71, lng: 85.31 },
-  ];
-
-  it("asks the foot or driving server for durations and distances", () => {
-    expect(osrmTableUrl(places, "walk")).toMatch(/routed-foot\/table\/v1\/foot\/85\.3,27\.7;85\.31,27\.71\?annotations=duration,distance$/);
-    expect(osrmTableUrl(places, "drive")).toMatch(/router\.project-osrm\.org\/table\/v1\/driving\//);
-  });
-
-  it("reads seconds and metres as minutes and km", () => {
-    const table = parseOsrmTable({ durations: [[0, 120], [180, 0]], distances: [[0, 600], [900, 0]] }, 2);
-    expect(table).toEqual({ minutes: [[0, 2], [3, 0]], km: [[0, 0.6], [0.9, 0]] });
-  });
-
-  it("rejects a table with a missing pair or the wrong size", () => {
-    expect(parseOsrmTable({ durations: [[0, null], [1, 0]], distances: [[0, 1], [1, 0]] }, 2)).toBeNull();
-    expect(parseOsrmTable({ durations: [[0]], distances: [[0]] }, 2)).toBeNull();
-    expect(parseOsrmTable(null, 2)).toBeNull();
   });
 });

@@ -8,7 +8,6 @@ import { ItineraryScreen } from "@/components/itinerary/itinerary-screen";
 import { ItinerarySkeleton } from "@/components/itinerary/itinerary-skeleton";
 import { pickStartDay, toItinerary } from "@/components/itinerary/itinerary-data";
 import { loadJourneys } from "@/server/data/journeys";
-import { loadNotificationPrefs } from "@/server/data/notifications";
 import { officeToday } from "@/server/dates";
 import { getFollowUps, getRepFollowUps } from "@/server/follow-ups";
 import { getPlan } from "@/server/plans";
@@ -37,21 +36,10 @@ async function Itinerary({ params, searchParams }: ItineraryPageProps) {
   await io();
   const today = officeToday();
   const startDate = pickStartDay(plan?.days ?? [], today, typeof date === "string" ? date : undefined);
-  const [journeys, prefs] = await Promise.all([
-    loadJourneys(workspaceId, repId, plan?.days ?? []),
-    view === "rep" ? loadNotificationPrefs(user.id) : null,
-  ]);
+  const journeys = await loadJourneys(workspaceId, repId, plan?.days ?? []);
   return (
     <FollowUpsProvider followUps={followUps}>
-      <ItineraryScreen
-        key={`${planId}:${repId}`}
-        itinerary={itinerary}
-        today={today}
-        startDate={startDate}
-        view={view}
-        journeys={journeys}
-        notificationsOn={prefs?.enabled ?? true}
-      />
+      <ItineraryScreen key={`${planId}:${repId}`} itinerary={itinerary} today={today} startDate={startDate} view={view} journeys={journeys} />
     </FollowUpsProvider>
   );
 }

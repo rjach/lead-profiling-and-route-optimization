@@ -125,43 +125,20 @@ describe("the way from the rep's position", () => {
   const done = { ...storedStop("1".repeat(24), 1), status: "VISITED" };
   const next = storedStop("2".repeat(24), 2);
   const last = storedStop("3".repeat(24), 3);
-  const office = { lat: 27.7, lng: 85.3 };
 
   beforeEach(() => {
-    db.routeDay.findFirst.mockResolvedValue({ stops: [last, done, next], plan: { office } });
+    db.routeDay.findFirst.mockResolvedValue({ stops: [last, done, next] });
     db.lead.findMany.mockResolvedValue([
       { id: next.leadId, lat: 27.71, lng: 85.33 },
       { id: last.leadId, lat: 27.72, lng: 85.34 },
     ]);
   });
 
-  const legs = [{ km: 1.2, minutes: 4 }, { km: 2, minutes: 6 }, { km: 4.5, minutes: 14 }];
-
-  it("starts at the rep, skips recorded stops in plan order, and ends at the office", async () => {
-    const router = vi.fn().mockResolvedValue({ points: [here, here], legs });
+  it("starts at the rep and skips recorded stops, in plan order", async () => {
+    const router = vi.fn().mockResolvedValue({ points: [here, here], legs: [{ km: 1.2, minutes: 4 }, { km: 2, minutes: 6 }] });
     const path = await loadJourneyPath(TEST_WORKSPACE, routeDayId, here, "drive", router);
-    expect(router.mock.calls[0][0]).toEqual([here, { lat: 27.71, lng: 85.33 }, { lat: 27.72, lng: 85.34 }, office]);
-    expect(path).toMatchObject({
-      source: "road",
-      legs: [{ leadId: next.leadId, km: 1.2 }, { leadId: last.leadId, minutes: 6 }],
-      home: { km: 4.5, minutes: 14 },
-    });
-  });
-
-  it("leads back to the office once every stop is done", async () => {
-    db.routeDay.findFirst.mockResolvedValue({ stops: [done], plan: { office } });
-    const away = { lat: 27.75, lng: 85.36 };
-    const router = vi.fn().mockResolvedValue({ points: [away, office], legs: [{ km: 8, minutes: 20 }] });
-    const path = await loadJourneyPath(TEST_WORKSPACE, routeDayId, away, "drive", router);
-    expect(router.mock.calls[0][0]).toEqual([away, office]);
-    expect(path).toMatchObject({ legs: [], home: { km: 8, minutes: 20 } });
-  });
-
-  it("has no way left once the rep is back at the office", async () => {
-    db.routeDay.findFirst.mockResolvedValue({ stops: [done], plan: { office } });
-    const router = vi.fn();
-    expect(await loadJourneyPath(TEST_WORKSPACE, routeDayId, office, "drive", router)).toMatchObject({ points: [], home: null });
-    expect(router).not.toHaveBeenCalled();
+    expect(router.mock.calls[0][0]).toEqual([here, { lat: 27.71, lng: 85.33 }, { lat: 27.72, lng: 85.34 }]);
+    expect(path).toMatchObject({ source: "road", legs: [{ leadId: next.leadId, km: 1.2 }, { leadId: last.leadId, minutes: 6 }] });
   });
 
   it("falls back to straight lines with estimated times when directions fail", async () => {
@@ -169,7 +146,6 @@ describe("the way from the rep's position", () => {
     expect(path.source).toBe("straight");
     expect(path.legs).toHaveLength(2);
     expect(path.legs[0].minutes).toBeGreaterThan(0);
-    expect(path.home?.km).toBeGreaterThan(0);
   });
 
   it("reads OSRM legs in km and minutes", () => {

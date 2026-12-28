@@ -1,4 +1,4 @@
-import type { Day, OfficeView, PlanLead, PlanRep, PlanView, RouteTotals, StopView, TravelMode } from "@/server/types";
+import type { Day, OfficeView, PlanLead, PlanRep, PlanView, RouteTotals, StopView } from "@/server/types";
 
 export type ItineraryStop = StopView & { lead: PlanLead };
 
@@ -15,8 +15,6 @@ export type Itinerary = {
   planName: string;
   office: OfficeView;
   shiftStart: string;
-  /** How the plan expects the rep to travel. The rep may switch on their phone. */
-  travelMode: TravelMode;
   rep: PlanRep;
   days: ItineraryDay[];
 };
@@ -35,7 +33,6 @@ export function toItinerary(plan: PlanView, repId: string): Itinerary | null {
     planName: plan.name,
     office: plan.office,
     shiftStart: plan.rules.shiftStart,
-    travelMode: plan.travelMode,
     rep,
     days: plan.days.map((date) => {
       const route = routes.get(date);

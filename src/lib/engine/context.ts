@@ -37,28 +37,19 @@ export type RouteContext = {
 };
 
 /**
- * Real travel between every pair of places, measured by a directions service. Row and column 0
- * are the office; row i is the lead at index i - 1 of the leads given with it.
- */
-export type TravelTable = { km: readonly (readonly number[])[]; minutes: readonly (readonly number[])[] };
-
-/**
  * @param input.leads - The leads routes may contain
- * @param input.travel - Measured travel to use instead of the grid estimate. Must be square, one
- *   row per place: the office, then each lead in the order given.
  * @returns Distance, travel-time and opening-window tables for those leads
  */
 export function createRouteContext(input: {
   leads: ScoredLead[];
   office: LatLng;
   rules: PlanRules;
-  travel?: TravelTable;
 }): RouteContext {
-  const { leads, office, rules, travel } = input;
+  const { leads, office, rules } = input;
   const shiftStart = toMinutes(rules.shiftStart);
   const shiftEnd = toMinutes(rules.shiftEnd);
   const size = leads.length + 1;
-  const tables = travel ? measuredTables(travel, size) : distanceTables(leads, office, rules.minutesPerKm);
+  const tables = distanceTables(leads, office, rules.minutesPerKm);
   const windows = WEEKDAYS.map((_, weekday) => windowsOn(weekday, leads, shiftStart, shiftEnd, rules));
   return {
     rules,
@@ -87,21 +78,6 @@ function distanceTables(leads: ScoredLead[], office: LatLng, minutesPerKm: numbe
       km[from * size + to] = legKm;
       // Whole minutes, rounded up, so printed clock times are exact and never optimistic.
       minutes[from * size + to] = Math.ceil(legKm * minutesPerKm - ROUNDING_SLACK);
-    }
-  }
-  return { km, minutes };
-}
-
-function measuredTables(travel: TravelTable, size: number) {
-  if (travel.km.length !== size || travel.minutes.length !== size) {
-    throw new Error(`A travel table for ${size} places has ${travel.km.length} rows of km and ${travel.minutes.length} of minutes.`);
-  }
-  const km = new Float64Array(size * size);
-  const minutes = new Float64Array(size * size);
-  for (let from = 0; from < size; from += 1) {
-    for (let to = 0; to < size; to += 1) {
-      km[from * size + to] = travel.km[from][to];
-      minutes[from * size + to] = Math.ceil(travel.minutes[from][to] - ROUNDING_SLACK);
     }
   }
   return { km, minutes };

@@ -5,12 +5,10 @@ import { after } from "next/server";
 
 import { mayOpenRouteDay } from "./access";
 import { planTag, teamTags } from "./cache-tags";
-import { receivesNotifications, VISITS_NEED_NOTIFICATIONS } from "./data/notifications";
 import * as plans from "./data/plans";
+import { loadRoadPath } from "./data/road-path";
 import * as events from "./notifications/events";
-import { readVapidConfig } from "./notifications/push";
-import { attempt, forbidden, ok, type ActionResult } from "./result";
-import { getRoadPath } from "./plans";
+import { attempt, ok, type ActionResult } from "./result";
 import { getSessionUser } from "./session";
 import type { CreatePlanInput, ReplanResult, RoadPath, SetStopStatusInput, StopStatusResult } from "./types";
 
@@ -69,8 +67,7 @@ export async function renamePlan(id: string, name: string): Promise<ActionResult
 
 /**
  * Record how a visit went: PLANNED, VISITED, SKIPPED or NOT_INTERESTED. A rep may record stops on
- * their own routes, and only with notifications on; an admin on any. When the last open stop of a
- * day is recorded, admins are told.
+ * their own routes; an admin on any. When the last open stop of a day is recorded, admins are told.
  *
  * @param input - Leaving `note` out keeps the note already there. An empty note clears it.
  * @returns The stop as saved, with its plan id
@@ -78,13 +75,7 @@ export async function renamePlan(id: string, name: string): Promise<ActionResult
 export async function setStopStatus(input: SetStopStatusInput): Promise<ActionResult<StopStatusResult>> {
   const result = await attempt(
     "save the visit",
-    async (user) => {
-      // A server without push keys cannot send anything, so it cannot ask reps to turn them on.
-      if (user.role === "REP" && readVapidConfig() && !(await receivesNotifications(user.id))) {
-        return forbidden(VISITS_NEED_NOTIFICATIONS);
-      }
-      return refreshingPlan(() => plans.setStopStatus(input, user), (data) => data.planId)(user);
-    },
+    (user) => refreshingPlan(() => plans.setStopStatus(input, user), (data) => data.planId)(user),
     "signed-in",
   );
   if (!result.ok) return result;
@@ -108,11 +99,14 @@ export async function replanRemaining(planId: string): Promise<ActionResult<Repl
   return result;
 }
 
-/** `getRoadPath` for client components, which cannot import the server reads. A rep gets only their own days. */
+/**
+ * `getRoadPath` for client components, which cannot import the server reads. A rep gets only
+ * their own days. Changes nothing a screen shows, so no cache tag is updated.
+ */
 export async function loadRoadPathAction(routeDayId: string): Promise<RoadPath> {
   const user = await getSessionUser();
   if (!user?.workspaceId) return { points: [], source: "straight" };
   const actor = { ...user, workspaceId: user.workspaceId };
   if (!(await mayOpenRouteDay(actor, routeDayId))) return { points: [], source: "straight" };
-  return getRoadPath(actor.workspaceId, routeDayId);
+  return loadRoadPath(actor.workspaceId, routeDayId);
 }

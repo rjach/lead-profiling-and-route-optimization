@@ -3,7 +3,7 @@ import { loadJourneyPath } from "@/server/data/road-path";
 import { teamOrDeny } from "@/server/session";
 import type { JourneyPath, TravelMode } from "@/server/types";
 
-const EMPTY: JourneyPath = { points: [], source: "straight", legs: [], home: null };
+const EMPTY: JourneyPath = { points: [], source: "straight", legs: [] };
 
 function readCoordinate(value: string | null, limit: number): number | null {
   if (value === null || value.trim() === "") return null;

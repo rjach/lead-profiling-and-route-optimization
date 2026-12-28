@@ -32,20 +32,17 @@ interface DayMapProps {
   journey?: DayMapJourney | null;
 }
 
-/**
- * The way ahead while travelling, through the open stops and back to the office: the street path
- * when it has arrived, else straight lines from the rep.
- */
-function liveRoute(day: ItineraryDay, journey: DayMapJourney, office: LatLng, color: string): MapRoute | null {
+/** The way ahead while travelling: the street path when it has arrived, else straight lines from the rep. */
+function liveRoute(day: ItineraryDay, journey: DayMapJourney, color: string): MapRoute | null {
   const { path, you } = journey;
   if (path && path.points.length > 1) {
     // Trimmed to the rep's position on every fix, so the line shrinks as they walk.
     const points = you ? trimPathFrom(path.points, you) : path.points;
     return { id: "journey", color, points, dashed: path.source !== "road" };
   }
-  if (!you || path) return null;
   const open = day.stops.filter((stop) => stop.status === "PLANNED").map(({ lead }) => lead);
-  return { id: "journey", color, points: [you, ...open, office], dashed: true };
+  if (!you || open.length === 0) return null;
+  return { id: "journey", color, points: [you, ...open], dashed: true };
 }
 
 /** The day's route on the map, numbered like the timeline. */
@@ -72,7 +69,7 @@ export function DayMap({ day, itinerary, selectedLeadId, onSelect, journey = nul
   const routes = React.useMemo<MapRoute[]>(() => {
     const trail = (journey?.trail ?? []).map((points, index) => ({ id: `trail-${index}`, color: TRAIL_COLOR, points }));
     if (isLive && journey) {
-      const ahead = liveRoute(day, journey, office, rep.color);
+      const ahead = liveRoute(day, journey, rep.color);
       return ahead ? [...trail, ahead] : trail;
     }
     const straight = [office, ...stops.map(({ lead }) => lead), office];

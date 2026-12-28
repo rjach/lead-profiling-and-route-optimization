@@ -17,7 +17,6 @@ export async function GET(request: Request): Promise<Response> {
     startDate: query.get("startDate") ?? "",
     horizon: query.get("horizon") ?? "",
     dayCount: query.get("dayCount") ?? "",
-    travelMode: query.get("travelMode") ?? "",
     shift: query.get("shift") ?? "",
     repIds: (query.get("repIds") ?? "").split(",").filter(Boolean),
   });
