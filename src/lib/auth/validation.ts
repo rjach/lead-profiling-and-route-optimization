@@ -8,7 +8,7 @@ const email = z
   .toLowerCase()
   .min(1, "Enter your email address.")
   .max(254, "That email address is too long.")
-  .pipe(z.email("Enter an email address like asha@nepaworks.com."));
+  .pipe(z.email("Enter an email address like you@yourcompany.com."));
 
 export const signInSchema = z.object({
   email,

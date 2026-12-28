@@ -115,7 +115,7 @@ function FollowUpForm({ leadId, leadName, repId, existing, onClose }: FollowUpFo
             rows={3}
             maxLength={NOTE_MAX_LENGTH}
             defaultValue={existing?.note ?? ""}
-            placeholder="Bring carton samples. Ask for Mr. Karki."
+            placeholder="Bring carton samples. Ask for the owner."
           />
         </Field>
       </form>

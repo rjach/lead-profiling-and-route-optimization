@@ -11,10 +11,14 @@ import {
 } from "@/lib/geo";
 
 import { PLACES_PAGE_SIZE } from "./google-places";
-import { findSearch, isInScopeCategory, LEAD_SEARCHES } from "./searches";
+import { findSearch, isInScopeCategory, type LeadSearch } from "./searches";
 
-/** The office pin and radius that a set of search tasks covers. */
-export type SearchArea = { office: LatLng; radiusKm: number };
+/**
+ * The office pin and radius that a set of search tasks covers, and the searches this team runs in
+ * it. Tasks are shared by every team with the same pin and radius, but a team only seeds, counts and
+ * runs the ones whose label is in `labels`.
+ */
+export type SearchArea = { office: LatLng; radiusKm: number; labels: readonly string[] };
 
 const ROOT_CELLS_PER_SIDE = 3;
 const SPLIT_CELLS_PER_SIDE = 2;
@@ -24,7 +28,7 @@ const MAX_SPLIT_DEPTH = 3;
 type NewTask = Prisma.LeadSearchTaskCreateManyInput;
 type TaskPlacement = Pick<LeadSearchTask, "key" | "areaKey" | "searchLabel" | "cell" | "depth">;
 
-/** Identifies a search area, so tasks made for an old office pin are left alone. */
+/** Identifies a search area, so tasks made for an old office pin or radius are left alone. */
 export function areaKeyFor(area: SearchArea): string {
   return `${area.office.lat.toFixed(5)},${area.office.lng.toFixed(5)},${area.radiusKm}km`;
 }
@@ -40,8 +44,10 @@ function newTask(placement: TaskPlacement, area: SearchArea): NewTask {
 function rootTasks(area: SearchArea): NewTask[] {
   const areaKey = areaKeyFor(area);
   const cells = splitCell(squareAround(area.office, area.radiusKm), ROOT_CELLS_PER_SIDE);
+  // Every label the team runs, including searches for product lines the admin typed.
+  const searches = [...new Set(area.labels)].map(findSearch).filter((search): search is LeadSearch => search !== undefined);
   return cells.flatMap((cell, cellIndex) =>
-    LEAD_SEARCHES.map((search) =>
+    searches.map((search) =>
       newTask(
         { key: `${areaKey}|${search.label}|${cellIndex}`, areaKey, searchLabel: search.label, cell, depth: 0 },
         area,
@@ -84,16 +90,16 @@ export async function seedRootTasks(db: PrismaClient, area: SearchArea): Promise
  * @returns The pending tasks, or the size of the starting grid when the area has never been searched
  */
 export async function countOpenSearches(db: PrismaClient, area: SearchArea): Promise<number> {
-  const areaKey = areaKeyFor(area);
+  const where = { areaKey: areaKeyFor(area), searchLabel: { in: [...area.labels] } };
   const [pending, total] = await Promise.all([
-    db.leadSearchTask.count({ where: { areaKey, status: SearchTaskStatus.PENDING } }),
-    db.leadSearchTask.count({ where: { areaKey } }),
+    db.leadSearchTask.count({ where: { ...where, status: SearchTaskStatus.PENDING } }),
+    db.leadSearchTask.count({ where }),
   ]);
   return total === 0 ? rootTasks(area).length : pending;
 }
 
 /**
- * Pick the next search to run.
+ * Pick the next search to run, from the ones this team chose.
  *
  * Searches for product lines the team sells go first, then wider cells before
  * narrower ones, then cells nearer the office.
@@ -102,7 +108,7 @@ export async function countOpenSearches(db: PrismaClient, area: SearchArea): Pro
  */
 export async function nextPendingTask(db: PrismaClient, area: SearchArea): Promise<LeadSearchTask | null> {
   return db.leadSearchTask.findFirst({
-    where: { areaKey: areaKeyFor(area), status: SearchTaskStatus.PENDING },
+    where: { areaKey: areaKeyFor(area), searchLabel: { in: [...area.labels] }, status: SearchTaskStatus.PENDING },
     orderBy: [{ inScope: "desc" }, { depth: "asc" }, { centerDistanceKm: "asc" }, { key: "asc" }],
   });
 }

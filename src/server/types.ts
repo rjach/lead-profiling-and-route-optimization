@@ -9,7 +9,10 @@ import type {
   RepCurvePoint,
   RouteTotals,
 } from "@/lib/engine";
+import type { OfficeType } from "@/lib/leads/catalog";
 import type { FindMoreLeadsResult } from "@/lib/leads/find-more-leads";
+import type { ProfileSuggestion } from "@/lib/leads/office-profile";
+import type { PlaceDetail } from "@/lib/leads/office-places";
 import type { WeeklyHours } from "@/lib/leads/opening-hours";
 
 // Everything here crosses from server to client components, so it is plain
@@ -193,6 +196,18 @@ export type RepTotals = {
 };
 
 export type OfficeView = { name: string; lat: number; lng: number };
+
+/**
+ * What the team sells and which business types it looks for. Ids are from `src/lib/leads/catalog.ts`;
+ * a product line the admin typed has an id like "CUSTOM:school bags".
+ */
+export type OfficeProfileView = { officeTypes: OfficeType[]; categories: string[]; targets: string[] };
+
+/** Everything the Office settings save: the pin, how far to search, and what to search for. */
+export type OfficeSettingsView = { office: OfficeView; radiusKm: number; profile: OfficeProfileView };
+
+/** The place the admin picked, with a guess at what it does. */
+export type OfficePlaceView = Omit<PlaceDetail, "reviewText"> & { suggestion: ProfileSuggestion };
 
 export type PlanView = PlanSummary & {
   rules: PlanRules;

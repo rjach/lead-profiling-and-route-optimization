@@ -1,6 +1,7 @@
 import * as React from "react";
 import { latLngBounds, type FitBoundsOptions, type Map as LeafletMap } from "leaflet";
 import { useMap } from "react-leaflet";
+import { pointAtOffsetKm } from "@/lib/geo";
 import { hasRoomForControls } from "./map-room";
 import type { LeadMapProps, MapLead, MapPoint, MapRoute } from "./types";
 
@@ -29,6 +30,8 @@ interface MapViewportProps {
   routes: MapRoute[];
   fitTo: NonNullable<LeadMapProps["fitTo"]>;
   showOffice: boolean;
+  /** Keeps the whole search ring in view, so changing the radius changes the frame. */
+  searchRadiusKm?: number;
   /** Frame once, then leave the view alone while the data keeps changing, as it does when following a rep. */
   holdFrame: boolean;
   selectedLeadId: string | null;
@@ -39,11 +42,22 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function pointsToFrame({ office, leads, routes, fitTo, showOffice }: MapViewportProps): MapPoint[] {
+/** The four points a ring of this radius touches, due north, south, east and west of the office. */
+function ringPoints(office: MapPoint, radiusKm: number): MapPoint[] {
+  return [
+    pointAtOffsetKm(office, { eastKm: 0, northKm: radiusKm }),
+    pointAtOffsetKm(office, { eastKm: 0, northKm: -radiusKm }),
+    pointAtOffsetKm(office, { eastKm: radiusKm, northKm: 0 }),
+    pointAtOffsetKm(office, { eastKm: -radiusKm, northKm: 0 }),
+  ];
+}
+
+function pointsToFrame({ office, leads, routes, fitTo, showOffice, searchRadiusKm }: MapViewportProps): MapPoint[] {
   const routePoints = routes.flatMap((route) => route.points);
   const start = showOffice ? [office] : [];
+  const ring = searchRadiusKm ? ringPoints(office, searchRadiusKm) : [];
   if (fitTo === "routes" && routePoints.length > 0) return [...start, ...routePoints];
-  const points = [...start, ...leads, ...routePoints];
+  const points = [...start, ...leads, ...routePoints, ...ring];
   return points.length > 0 ? points : [office];
 }
 

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/components/ui/cn";
 import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/ui/data-table";
 import type { LeadView } from "@/server/types";
-import { CATEGORY_LABELS, shortenAddress } from "./lead-filters";
+import { categoryLabel, shortenAddress } from "./lead-filters";
 import { formatToday, type OfficeClock } from "./lead-hours";
 import { useElementWidth } from "./use-element-width";
 import { useRowKeys } from "./use-row-keys";
@@ -80,7 +80,7 @@ function buildColumns(clock: OfficeClock, newIds: ReadonlySet<string>, isCompact
       minTableWidth: 1120,
       cell: (lead) => (
         <span className="block truncate text-small">
-          {lead.categories.map((category) => CATEGORY_LABELS[category]).join(", ") || "Not known"}
+          {lead.categories.map(categoryLabel).join(", ") || "Not known"}
         </span>
       ),
     },

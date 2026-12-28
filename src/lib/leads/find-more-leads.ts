@@ -3,10 +3,10 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { distanceKm } from "@/lib/geo";
 
 import { isGooglePlace, PlacesApiError, type GooglePlace, type PlacesClient } from "./google-places";
-import { isLeadCandidate, placeLocation, toLeadData } from "./lead-mapper";
+import { isLeadCandidate, placeLocation, placeTrade, toLeadData } from "./lead-mapper";
 import { withLeadSearchLock } from "./search-lock";
 import { completeTask, nextPendingTask, seedRootTasks, type SearchArea } from "./search-tasks";
-import { categoriesFor, findSearch, sellsInScopeProducts } from "./searches";
+import { findSearch, needsLineMatch, sellsInScopeProducts, teamLinesFor } from "./searches";
 
 export const MAX_LEADS_PER_REQUEST = 200;
 /** Each Google call costs money, so one request stops after this many. */
@@ -41,6 +41,7 @@ export type LeadSearchDeps = {
 type Candidate = { place: GooglePlace; foundBy: string[] };
 
 type SearchState = {
+  workspaceId: string;
   leadPlaceIds: Set<string>;
   reserve: Map<string, Candidate>;
 };
@@ -52,7 +53,7 @@ type SearchState = {
  * when those run out does it run the next unfinished searches. A business is
  * never added twice: leads are keyed by Google place ID, and a search that has
  * run is never run again. Leads are kept per team; places and searches are shared, so a place one
- * team paid for is free for the next.
+ * team paid for is free for the next. A team only gets places found by the searches it chose.
  *
  * @param count - How many leads to add, from 1 to MAX_LEADS_PER_REQUEST
  * @returns What was added and why the search stopped
@@ -125,6 +126,36 @@ export async function countReadyCandidates(db: PrismaClient, area: SearchArea, w
   return state.reserve.size;
 }
 
+/**
+ * Re-reads which of the team's product lines each of its leads sells, after the team changed what it
+ * sells. A lead that sells none of the new lines keeps its place in the lead book with no lines, so it
+ * scores Low and is never planned. Leads are not deleted: visits already made still point at them.
+ *
+ * @param labels - The searches the team runs now
+ * @returns How many leads changed
+ */
+export async function refreshLeadLines(db: PrismaClient, workspaceId: string, labels: readonly string[]): Promise<number> {
+  const leads = await db.lead.findMany({ where: { workspaceId }, select: { id: true, googlePlaceId: true, categories: true } });
+  if (leads.length === 0) return 0;
+  const scraped = await db.scrapedPlace.findMany({
+    where: { googlePlaceId: { in: leads.map((lead) => lead.googlePlaceId) } },
+    select: { googlePlaceId: true, foundBy: true, raw: true },
+  });
+  const byPlace = new Map(scraped.map((each) => [each.googlePlaceId, each]));
+  let changed = 0;
+  for (const lead of leads) {
+    const source = byPlace.get(lead.googlePlaceId);
+    // A lead whose Google record is gone cannot be re-read, so it is left as it is.
+    if (!source || !isGooglePlace(source.raw)) continue;
+    const categories = teamLinesFor(placeTrade(source.raw), source.foundBy, labels);
+    const same = categories.length === lead.categories.length && categories.every((id, index) => lead.categories[index] === id);
+    if (same) continue;
+    await db.lead.update({ where: { id: lead.id }, data: { categories } });
+    changed += 1;
+  }
+  return changed;
+}
+
 function queryFor(searchLabel: string): string {
   const search = findSearch(searchLabel);
   if (!search) {
@@ -139,6 +170,7 @@ async function loadSearchState(db: PrismaClient, area: SearchArea, workspaceId: 
     db.scrapedPlace.findMany({ select: { googlePlaceId: true, foundBy: true, raw: true } }),
   ]);
   const state: SearchState = {
+    workspaceId,
     leadPlaceIds: new Set(leads.map((lead) => lead.googlePlaceId)),
     reserve: new Map(),
   };
@@ -150,8 +182,19 @@ async function loadSearchState(db: PrismaClient, area: SearchArea, workspaceId: 
   return state;
 }
 
+/**
+ * Places are shared by every team, so a place only becomes this team's lead when one of the searches
+ * the team chose found it. A cleaning team never gets a shoe shop another team happened to search for.
+ * It must also really sell one of the team's lines: Google's text search ranks loosely, so a "shoe
+ * store" search can return the pharmacy next door, and that pharmacy is left out.
+ */
 function offerToReserve(state: SearchState, candidate: Candidate, area: SearchArea): void {
+  const foundByThisTeam = candidate.foundBy.some((label) => area.labels.includes(label));
+  const sellsTeamLine =
+    !needsLineMatch(area.labels) || teamLinesFor(placeTrade(candidate.place), candidate.foundBy, area.labels).length > 0;
   const isNewLeadCandidate =
+    foundByThisTeam &&
+    sellsTeamLine &&
     !state.leadPlaceIds.has(candidate.place.id) &&
     isLeadCandidate(candidate.place, area.office, area.radiusKm);
   if (isNewLeadCandidate) state.reserve.set(candidate.place.id, candidate);
@@ -184,7 +227,7 @@ async function addBestCandidates(
   const best = [...state.reserve.values()].sort(bestFirst(area)).slice(0, limit);
   if (best.length === 0) return 0;
   await db.lead.createMany({
-    data: best.map((candidate) => toLeadData(candidate.place, candidate.foundBy, workspaceId)),
+    data: best.map((candidate) => toLeadData(candidate.place, candidate.foundBy, workspaceId, area.labels)),
   });
   for (const { place } of best) {
     state.reserve.delete(place.id);
@@ -231,20 +274,26 @@ async function recordSearchResults(
   for (const place of places) {
     const foundBy = knownFoundBy.get(place.id);
     if (!foundBy || foundBy.includes(searchLabel)) continue;
-    await addSearchLabel(db, state, place.id, [...foundBy, searchLabel]);
+    await addSearchLabel(db, state, place, [...foundBy, searchLabel], area);
   }
 }
 
 async function addSearchLabel(
   db: PrismaClient,
   state: SearchState,
-  googlePlaceId: string,
+  place: GooglePlace,
   foundBy: string[],
+  area: SearchArea,
 ): Promise<void> {
+  const googlePlaceId = place.id;
   await db.scrapedPlace.update({ where: { googlePlaceId }, data: { foundBy } });
-  // Every team that has this place as a lead gets the new category, not only the one searching.
-  await db.lead.updateMany({ where: { googlePlaceId }, data: { categories: categoriesFor(foundBy) } });
+  // Only this team's lead, and only the team's lines the place really fits.
+  await db.lead.updateMany({
+    where: { googlePlaceId, workspaceId: state.workspaceId },
+    data: { categories: teamLinesFor(placeTrade(place), foundBy, area.labels) },
+  });
   if (state.leadPlaceIds.has(googlePlaceId)) return;
   const candidate = state.reserve.get(googlePlaceId);
   if (candidate) candidate.foundBy = foundBy;
+  else offerToReserve(state, { place, foundBy }, area);
 }

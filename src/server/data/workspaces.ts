@@ -1,10 +1,25 @@
+import type { Workspace } from "@prisma/client";
+
+import { LEAD_SEARCH_RADIUS_KM } from "@/lib/config";
 import { db } from "@/lib/db";
+import { readProfile, searchLabelsFor } from "@/lib/leads/catalog";
+import { refreshLeadLines } from "@/lib/leads/find-more-leads";
 
 import { isObjectId } from "../dates";
-import type { OfficeView } from "../types";
+import type { OfficeProfileView, OfficeSettingsView, OfficeView } from "../types";
 
-/** A team as the app sees it. `office` is null until the admin sets it in Settings. */
-export type WorkspaceView = { id: string; name: string; office: OfficeView | null };
+/**
+ * A team as the app sees it. `office` is null until the admin sets it in Settings. `profile` is null
+ * for a team that has not chosen what it sells yet; it then keeps the original searches.
+ */
+export type WorkspaceView = {
+  id: string;
+  name: string;
+  office: OfficeView | null;
+  /** How far from the office leads are searched, in km. */
+  radiusKm: number;
+  profile: OfficeProfileView | null;
+};
 
 const MAX_TEAM_NAME_LENGTH = 60;
 
@@ -18,27 +33,42 @@ export function defaultTeamName(ownerName: string): string {
   return first ? `${first}'s team`.slice(0, MAX_TEAM_NAME_LENGTH) : "My team";
 }
 
+/** The stored team as the app reads it: a missing radius is the default, and a stale profile is cleaned. */
+function toWorkspaceView(workspace: Workspace): WorkspaceView {
+  return {
+    id: workspace.id,
+    name: workspace.name,
+    office: workspace.office ?? null,
+    radiusKm: workspace.radiusKm ?? LEAD_SEARCH_RADIUS_KM,
+    profile: readProfile(workspace.profile),
+  };
+}
+
 /** Creates an empty team: no office, leads, reps or plans. */
 export async function createWorkspace(name: string): Promise<WorkspaceView> {
   const workspace = await db.workspace.create({ data: { name: name.slice(0, MAX_TEAM_NAME_LENGTH) } });
-  return { id: workspace.id, name: workspace.name, office: null };
+  return toWorkspaceView(workspace);
 }
 
 /** @returns The team, or null when the id matches none */
 export async function loadWorkspace(id: string): Promise<WorkspaceView | null> {
   if (!isObjectId(id)) return null;
   const workspace = await db.workspace.findUnique({ where: { id } });
-  if (!workspace) return null;
-  return { id: workspace.id, name: workspace.name, office: workspace.office ?? null };
+  return workspace ? toWorkspaceView(workspace) : null;
 }
 
 /**
- * Moves the team's office. Existing plans keep the office they were built from; leads are
- * measured from the new pin at once.
+ * Saves the team's office, how far to search around it, and what it looks for. Existing plans keep
+ * the office they were built from; leads are measured from the new pin at once. Leads already found
+ * stay, but each is re-read against the new product lines, so one that sells none of them drops to Low.
  */
-export async function saveWorkspaceOffice(id: string, office: OfficeView): Promise<WorkspaceView> {
-  const workspace = await db.workspace.update({ where: { id }, data: { office } });
-  return { id: workspace.id, name: workspace.name, office: workspace.office ?? null };
+export async function saveWorkspaceOffice(id: string, settings: OfficeSettingsView): Promise<WorkspaceView> {
+  const { office, radiusKm, profile } = settings;
+  // The single fields are still written, so a profile reads the same if this version is rolled back.
+  const stored = { ...profile, officeType: profile.officeTypes[0], category: profile.categories[0] };
+  const workspace = await db.workspace.update({ where: { id }, data: { office, radiusKm, profile: stored } });
+  await refreshLeadLines(db, id, searchLabelsFor(profile));
+  return toWorkspaceView(workspace);
 }
 
 /**

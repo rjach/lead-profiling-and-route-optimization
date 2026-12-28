@@ -160,7 +160,7 @@ function StopNote({ name, note, onSave }: { name: string; note: string | null; o
         defaultValue={note ?? ""}
         rows={2}
         maxLength={NOTE_MAX_LENGTH}
-        placeholder="Ask for Mr. Karki. Wants carton samples."
+        placeholder="Ask for the owner. Wants carton samples."
         onBlur={(event) => {
           setEditing(false);
           const next = event.currentTarget.value.trim() || null;

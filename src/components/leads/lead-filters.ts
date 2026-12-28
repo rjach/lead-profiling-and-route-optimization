@@ -1,17 +1,28 @@
 import type { DataTableSort } from "@/components/ui/data-table";
 import type { LeadBand } from "@/components/ui/badge";
+import { CATEGORIES as CATALOG, categoryLabel, isCustomLine } from "@/lib/leads/catalog";
 import type { LeadView, ProductCategory } from "@/server/types";
 import { isOpenNow, type OfficeClock } from "./lead-hours";
 
 export const BANDS: readonly LeadBand[] = ["HIGH", "MEDIUM", "LOW"];
 export const BAND_LABELS: Record<LeadBand, string> = { HIGH: "High", MEDIUM: "Medium", LOW: "Low" };
 
-export const CATEGORIES: readonly ProductCategory[] = ["PACKAGING", "CLEANING", "PANTRY"];
-export const CATEGORY_LABELS: Record<ProductCategory, string> = {
-  PACKAGING: "Packaging",
-  CLEANING: "Cleaning",
-  PANTRY: "Pantry",
-};
+/** Every product line a lead can carry, for reading the address. The toolbar shows only the ones in use. */
+export const CATEGORIES: readonly ProductCategory[] = CATALOG.map((category) => category.id);
+export { categoryLabel };
+
+/** @returns The product lines the leads carry, catalog lines first then typed ones, for the "Sells" filter */
+export function categoriesInUse(leads: readonly LeadView[]): ProductCategory[] {
+  const present = new Set(leads.flatMap((lead) => lead.categories));
+  const typed = [...present].filter(isCustomLine).sort();
+  return [...CATEGORIES.filter((category) => present.has(category)), ...typed];
+}
+
+/** Catalog lines and lines an admin typed can both sit in the URL. */
+function readCategories(raw: string | null): ProductCategory[] {
+  const picked = raw?.split(",") ?? [];
+  return [...CATEGORIES.filter((category) => picked.includes(category)), ...picked.filter(isCustomLine)];
+}
 
 export const HOURS_FILTERS = ["any", "open", "listed"] as const;
 export type HoursFilter = (typeof HOURS_FILTERS)[number];
@@ -73,7 +84,7 @@ export function readFilters(params: ReadableParams): LeadFilters {
   return {
     query: params.get(PARAM.query) ?? "",
     bands: readList(params.get(PARAM.bands), BANDS),
-    categories: readList(params.get(PARAM.categories), CATEGORIES),
+    categories: readCategories(params.get(PARAM.categories)),
     hasPhone: params.get(PARAM.phone) === ON,
     hours: HOURS_FILTERS.find((value) => value === params.get(PARAM.hours)) ?? "any",
     withinKm: DISTANCE_LIMITS_KM.find((limit) => limit === km) ?? null,
@@ -184,7 +195,7 @@ export function listActiveFilters(filters: LeadFilters): ActiveFilter[] {
   for (const category of filters.categories) {
     active.push({
       id: `category-${category}`,
-      label: CATEGORY_LABELS[category],
+      label: categoryLabel(category),
       without: { categories: filters.categories.filter((each) => each !== category) },
     });
   }

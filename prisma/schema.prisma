@@ -7,13 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Product lines a business deals in.
-enum ProductCategory {
-  PACKAGING
-  CLEANING
-  PANTRY
-}
-
 enum SearchTaskStatus {
   PENDING
   DONE
@@ -46,13 +39,14 @@ type MapCell {
 
 /// A business the sales team can visit.
 model Lead {
-  id            String            @id @default(auto()) @map("_id") @db.ObjectId
+  id            String       @id @default(auto()) @map("_id") @db.ObjectId
   /// The team the lead belongs to. Every team finds and keeps its own leads.
-  workspaceId   String            @db.ObjectId
+  workspaceId   String       @db.ObjectId
   /// Google's ID for the business. Unique per team, so a team never gets the same business twice.
   googlePlaceId String
   name          String
-  categories    ProductCategory[]
+  /// Product lines the business deals in: ids from `src/lib/leads/catalog.ts`, such as SHOES or CLEANING.
+  categories    String[]
   address       String?
   lat           Float
   lng           Float
@@ -60,11 +54,11 @@ model Lead {
   website       String?
   mapsUrl       String?
   rating        Float?
-  reviewCount   Int               @default(0)
+  reviewCount   Int          @default(0)
   /// Null when Google lists no hours for the business.
   openingHours  WeeklyHours?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   @@unique([workspaceId, googlePlaceId])
   @@map("leads")
@@ -409,14 +403,33 @@ model Journey {
   @@map("journeys")
 }
 
+/// What a team sells and which businesses it looks for. Ids and labels come from `src/lib/leads/catalog.ts`.
+type LeadProfile {
+  /// The first of `officeTypes`. Kept for profiles saved before an office could be several kinds.
+  officeType  String
+  /// WHOLESALE, RETAIL, DISTRIBUTOR or MANUFACTURER. Empty on profiles saved before it existed.
+  officeTypes String[]
+  /// The first of `categories`. Kept for profiles saved before an office could sell several lines.
+  category    String
+  /// The product lines, such as SHOES, or CUSTOM:school bags for one the admin typed. Empty on
+  /// profiles saved before it existed.
+  categories  String[]
+  /// Labels of the searches the team runs. Only these find leads for it.
+  targets     String[]
+}
+
 /// A team: one admin's office, leads, reps and plans. Nothing is shared between teams.
 model Workspace {
-  id        String     @id @default(auto()) @map("_id") @db.ObjectId
+  id        String       @id @default(auto()) @map("_id") @db.ObjectId
   name      String
   /// Where routes start and lead searches are centred. Unset on a new team until the admin sets it.
   office    OfficePin?
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  /// How far from the office leads are searched, in km. Unset reads as the default of 4.
+  radiusKm  Float?
+  /// Unset on teams made before it existed: they keep the original packaging and cleaning searches.
+  profile   LeadProfile?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@map("workspaces")
 }

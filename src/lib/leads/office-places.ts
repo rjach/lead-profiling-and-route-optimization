@@ -8,19 +8,35 @@ const BIAS_RADIUS_M = 50_000;
 const MAX_SUGGESTIONS = 6;
 
 // Only what the picker shows: Autocomplete is free inside a session that ends in a Details call,
-// and Details with these fields stays in Google's cheapest tier.
+// and Details with these fields stays in one tier. The types and label are what the form reads to
+// guess the office type and product line, and they sit in the same tier as the name and position.
 const SUGGESTION_FIELDS = [
   "suggestions.placePrediction.placeId",
   "suggestions.placePrediction.structuredFormat",
   "suggestions.placePrediction.text",
 ].join(",");
-const DETAIL_FIELDS = "id,displayName,formattedAddress,location";
+const DETAIL_FIELDS = "id,displayName,formattedAddress,location,types,primaryType,primaryTypeDisplayName,editorialSummary,reviews.text";
 
 /** One row in the office picker: the business name and the address under it. */
 export type PlaceSuggestion = { placeId: string; name: string; address: string };
 
 /** The office as Google knows it. */
-export type PlaceDetail = { placeId: string; name: string; address: string; lat: number; lng: number };
+export type PlaceDetail = {
+  placeId: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  /** Google's type tags, like "shoe_store". Empty when Google lists none. */
+  types: string[];
+  primaryType: string | null;
+  /** Google's own wording for the primary type, like "Shoe store". */
+  primaryTypeLabel: string | null;
+  /** Google's one-line description of the place, when it has one. */
+  summary: string | null;
+  /** What customers wrote about it, which often names what it sells when the name does not. */
+  reviewText: string;
+};
 
 type Prediction = {
   placeId?: string;
@@ -75,6 +91,11 @@ export async function placeDetail(apiKey: string, placeId: string, sessionToken:
     displayName?: { text?: string };
     formattedAddress?: string;
     location?: { latitude?: number; longitude?: number };
+    types?: string[];
+    primaryType?: string;
+    primaryTypeDisplayName?: { text?: string };
+    editorialSummary?: { text?: string };
+    reviews?: { text?: { text?: string } }[];
   };
   const lat = place.location?.latitude;
   const lng = place.location?.longitude;
@@ -87,6 +108,11 @@ export async function placeDetail(apiKey: string, placeId: string, sessionToken:
     address: withoutPlusCode(place.formattedAddress ?? ""),
     lat,
     lng,
+    types: Array.isArray(place.types) ? place.types.filter((type) => typeof type === "string") : [],
+    primaryType: place.primaryType ?? null,
+    primaryTypeLabel: place.primaryTypeDisplayName?.text?.trim() || null,
+    summary: place.editorialSummary?.text?.trim() || null,
+    reviewText: (place.reviews ?? []).map((review) => review.text?.text ?? "").join(" "),
   };
 }
 

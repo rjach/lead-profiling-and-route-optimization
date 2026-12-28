@@ -291,7 +291,7 @@ function ButtonsSection() {
 const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
 
 function FieldsSection({ initialOpen }: { initialOpen: string | null }) {
-  const [email, setEmail] = React.useState("asha@nepaworks");
+  const [email, setEmail] = React.useState("you@yourcompany");
   const [emailTouched, setEmailTouched] = React.useState(true);
   const [rep, setRep] = React.useState<string | null>(null);
   const [area, setArea] = React.useState<string | null>("thamel");
@@ -299,13 +299,13 @@ function FieldsSection({ initialOpen }: { initialOpen: string | null }) {
   const [date, setDate] = React.useState<Date | null>(null);
   const [dateOpen, setDateOpen] = useDemoOpen("date", initialOpen);
   const [selectOpenDate, setWeekdayOnly] = React.useState(true);
-  const emailError = emailTouched && !EMAIL_PATTERN.test(email) ? "Enter an email like asha@nepaworks.com" : undefined;
+  const emailError = emailTouched && !EMAIL_PATTERN.test(email) ? "Enter an email like you@yourcompany.com" : undefined;
 
   return (
     <Section id="fields" title="Fields" note="Every input sits in a Field: visible label above, a real example as the placeholder, helper or error below. No browser-drawn pickers.">
       <div className="grid max-w-3xl gap-x-6 gap-y-5 sm:grid-cols-2">
         <Field label="Rep name" helper="Shown on the calendar and the printed route.">
-          <Input placeholder="Asha Gurung" autoComplete="off" name="rep-name" />
+          <Input placeholder="First and last name" autoComplete="off" name="rep-name" />
         </Field>
         <Field label="Work email" error={emailError}>
           <Input
@@ -314,14 +314,14 @@ function FieldsSection({ initialOpen }: { initialOpen: string | null }) {
             autoComplete="email"
             autoCapitalize="off"
             spellCheck={false}
-            placeholder="asha@nepaworks.com"
+            placeholder="you@yourcompany.com"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             onBlur={() => setEmailTouched(true)}
           />
         </Field>
         <Field label="Search leads" optional>
-          <Input type="search" name="lead-search" placeholder="Hotel Shanker, Lazimpat" leading={<Search aria-hidden />} />
+          <Input type="search" name="lead-search" placeholder="Shop name or street" leading={<Search aria-hidden />} />
         </Field>
         <Field label="Office" helper="Change the office pin in settings.">
           <Input disabled defaultValue="NEPA Works, Jaya Bageshwori Road" name="office" />
@@ -352,7 +352,7 @@ function FieldsSection({ initialOpen }: { initialOpen: string | null }) {
           <DatePicker value={null} onValueChange={() => {}} disabled placeholder="Pick a day" />
         </Field>
         <Field label="Visit notes" optional helper="Only your team sees notes." className="sm:col-span-2">
-          <Textarea name="notes" placeholder="Ask for Mr. Karki at the back entrance. Deliveries before 11:00." />
+          <Textarea name="notes" placeholder="Ask for the owner at the back entrance. Deliveries before 11:00." />
         </Field>
         <div className="sm:col-span-2">
           <Switch label="Weekdays only in the date picker" checked={selectOpenDate} onCheckedChange={setWeekdayOnly} />
@@ -505,7 +505,7 @@ function OverlaysSection({ initialOpen }: { initialOpen: string | null }) {
           >
             <div className="flex flex-col gap-4">
               <Field label="Full name">
-                <Input name="new-rep-name" placeholder="Bikram Thapa" autoComplete="off" />
+                <Input name="new-rep-name" placeholder="First and last name" autoComplete="off" />
               </Field>
               <Field label="Phone" optional>
                 <Input name="new-rep-phone" type="tel" inputMode="tel" placeholder="+977 98 4123 4567" autoComplete="off" />

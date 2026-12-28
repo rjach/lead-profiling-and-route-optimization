@@ -15,8 +15,12 @@ function PointsTable({ facts }: { facts: ScoringFacts }) {
   const reviewDetail = facts.reviewSteps.map((step) => `${step.points} for ${step.reviews} or more`).join(", ");
   const mostReviewPoints = facts.reviewSteps.at(-1)?.points ?? 0;
   const rows = [
-    { label: "Sells packaging", detail: "Bags, cartons, paper cups, wrap.", points: `+${facts.packaging}` },
-    { label: "Sells cleaning supplies", detail: "Detergent, soap, tissue, sanitiser.", points: `+${facts.cleaning}` },
+    {
+      label: "Sells a product line your office sells",
+      detail:
+        "Counted once for each of your office's product lines the lead sells, up to two. Only the lines set on your office count, so a shoe office never earns points for a pharmacy.",
+      points: `+${facts.packaging} each`,
+    },
     { label: "Google reviews", detail: `${reviewDetail}.`, points: `up to +${mostReviewPoints}` },
     {
       label: `Rated below ${facts.poorRatingBelow.toFixed(1)}`,
@@ -46,7 +50,7 @@ function PointsTable({ facts }: { facts: ScoringFacts }) {
 const BAND_MEANING: Record<LeadBand, string> = {
   HIGH: "Worth the most on a route.",
   MEDIUM: "Visited when it fits a route.",
-  LOW: "Kept in the lead book, never planned.",
+  LOW: "Kept in the lead book, never planned. So is any lead that sells none of your product lines.",
 };
 
 function bandRows({ bandFloors, maxPoints }: ScoringFacts): { band: LeadBand; range: string }[] {
@@ -92,7 +96,7 @@ function ScoringLayout({ counts }: { counts: Record<LeadBand, number> | null }) 
   return (
     <SettingsSection
       title="Lead scoring"
-      description={`Every lead gets 0 to ${facts.maxPoints} points from what Google lists about it. The planner uses them to choose who is visited.`}
+      description={`Every lead gets 0 to ${facts.maxPoints} points from what it sells and what Google lists about it. The planner uses them to choose who is visited. Change what your office sells under Office.`}
     >
       <PointsTable facts={facts} />
       <BandTable facts={facts} counts={counts} />

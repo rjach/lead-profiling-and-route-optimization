@@ -10,7 +10,7 @@ import { cn } from "@/components/ui/cn";
 import { CopyButton } from "@/components/ui/copy-button";
 import { WEEKDAYS } from "@/lib/leads/opening-hours";
 import type { LeadScore, LeadView, OfficeView, WeeklyHours } from "@/server/types";
-import { CATEGORY_LABELS } from "./lead-filters";
+import { categoryLabel } from "./lead-filters";
 import { formatDayHours, isOpenNow, WEEKDAY_NAMES, type OfficeClock } from "./lead-hours";
 import { LeadVisits } from "./lead-visits";
 import { toMapLead } from "./map-lead";
@@ -203,7 +203,7 @@ function LeadDetailBody({ lead, office, clock }: { lead: LeadView; office: Offic
 }
 
 function describeProducts(lead: LeadView): string {
-  const labels = lead.categories.map((category) => CATEGORY_LABELS[category]);
+  const labels = lead.categories.map(categoryLabel);
   return labels.length > 0 ? `Sells ${labels.join(", ").toLowerCase()}` : "Products not known";
 }
 

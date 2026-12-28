@@ -42,11 +42,28 @@ describe("scoreLead", () => {
     expect(score.reasons).toEqual(["Sells packaging and cleaning supplies", "38 Google reviews, rated 4.6", "Phone number listed"]);
   });
 
-  it("reads product evidence from the name", () => {
-    const lead = leadAt("a", 0, 0, { name: "Shambhu Carton Udhog", categories: [] });
-    expect(scoreLead(lead).parts.productFit).toBe(3);
-    expect(scoreLead({ ...lead, name: "Bagmati Traders" }).parts.productFit).toBe(0);
-    expect(scoreLead({ ...lead, name: "Hamro Bags" }).parts.productFit).toBe(3);
+  it("never guesses a product line from the name: the lead search decides the lines", () => {
+    const lead = leadAt("a", 0, 0, { name: "Hamro Bags", categories: [] });
+    expect(scoreLead(lead).parts.productFit).toBe(0);
+  });
+
+  it("keeps a well reviewed lead that sells nothing the office sells in the LOW band", () => {
+    const score = scoreLead(leadAt("a", 0, 0, { categories: [], reviewCount: 40, rating: 4.8 }));
+    expect(score).toMatchObject({ points: 4, band: "LOW", parts: { productFit: 0 } });
+  });
+
+  it("counts a product line the admin typed like any other", () => {
+    const score = scoreLead(leadAt("a", 0, 0, { categories: ["CUSTOM:school bags"], phone: null }));
+    expect(score.parts.productFit).toBe(3);
+    expect(score.reasons).toContain("Sells school bags");
+  });
+
+  it("credits a product line the team chose, without reading it from the name", () => {
+    const shoes = scoreLead(leadAt("a", 0, 0, { categories: ["SHOES"], phone: null }));
+    expect(shoes.parts.productFit).toBe(3);
+    expect(shoes.reasons).toContain("Sells shoes");
+    const lookalike = scoreLead(leadAt("b", 0, 0, { name: "Clean Step Shoes", categories: ["SHOES"] }));
+    expect(lookalike.reasons.join(" ")).not.toMatch(/cleaning/i);
   });
 
   it("puts a pantry shop with no reviews or phone in the LOW band", () => {

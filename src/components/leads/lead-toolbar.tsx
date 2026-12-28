@@ -16,8 +16,7 @@ import { useBreakpoint } from "@/components/ui/use-media-query";
 import {
   BANDS,
   BAND_LABELS,
-  CATEGORIES,
-  CATEGORY_LABELS,
+  categoryLabel,
   DISTANCE_LIMITS_KM,
   NO_FILTERS,
   toggleValue,
@@ -53,6 +52,9 @@ interface FilterProps {
   filters: LeadFilters;
   onFiltersChange: (patch: Partial<LeadFilters>) => void;
 }
+
+/** Product lines worth filtering by: with fewer than two, every lead would pass or fail together. */
+const MIN_CATEGORIES_TO_FILTER = 2;
 
 /** Search box with its own draft, so typing never waits for the URL. */
 function SearchBox({ query, onQueryChange }: { query: string; onQueryChange: (query: string) => void }) {
@@ -140,12 +142,14 @@ function FilterGroup({ label, children }: { label: string; children: React.React
 }
 
 interface FilterOptionsProps extends FilterProps {
+  /** The product lines the leads carry. The "Sells" filter is left out when there is only one. */
+  categories: readonly string[];
   counts: Record<LeadBand, number>;
   /** False while the priorities already stand in the toolbar. */
   showBands: boolean;
 }
 
-function FilterOptions({ filters, onFiltersChange, counts, showBands }: FilterOptionsProps) {
+function FilterOptions({ filters, onFiltersChange, categories, counts, showBands }: FilterOptionsProps) {
   return (
     <div className="flex flex-col gap-5">
       {showBands ? (
@@ -153,19 +157,21 @@ function FilterOptions({ filters, onFiltersChange, counts, showBands }: FilterOp
           <BandToggles filters={filters} onFiltersChange={onFiltersChange} counts={counts} />
         </FilterGroup>
       ) : null}
-      <FilterGroup label="Sells">
-        <div role="group" aria-label="Sells" className="flex flex-wrap gap-1.5">
-          {CATEGORIES.map((category) => (
-            <ToggleChip
-              key={category}
-              pressed={filters.categories.includes(category)}
-              onClick={() => onFiltersChange({ categories: toggleValue(filters.categories, category) })}
-            >
-              {CATEGORY_LABELS[category]}
-            </ToggleChip>
-          ))}
-        </div>
-      </FilterGroup>
+      {categories.length >= MIN_CATEGORIES_TO_FILTER ? (
+        <FilterGroup label="Sells">
+          <div role="group" aria-label="Sells" className="flex flex-wrap gap-1.5">
+            {categories.map((category) => (
+              <ToggleChip
+                key={category}
+                pressed={filters.categories.includes(category)}
+                onClick={() => onFiltersChange({ categories: toggleValue(filters.categories, category) })}
+              >
+                {categoryLabel(category)}
+              </ToggleChip>
+            ))}
+          </div>
+        </FilterGroup>
+      ) : null}
       <FilterGroup label="Opening hours">
         <SegmentedControl
           aria-label="Opening hours"
@@ -258,6 +264,8 @@ export interface LeadToolbarProps extends FilterProps {
   onViewChange: (view: LeadsView) => void;
   /** Leads per band under the other filters. */
   bandCounts: Record<LeadBand, number>;
+  /** The product lines the team's leads carry, for the "Sells" filter. */
+  categories: readonly string[];
   activeFilters: readonly ActiveFilter[];
   resultCount: number;
   totalCount: number;
@@ -270,6 +278,7 @@ export function LeadToolbar({
   filters,
   onFiltersChange,
   bandCounts,
+  categories,
   activeFilters,
   resultCount,
   totalCount,
@@ -297,6 +306,7 @@ export function LeadToolbar({
         <FilterMenu
           filters={filters}
           onFiltersChange={onFiltersChange}
+          categories={categories}
           counts={bandCounts}
           showBands={!hasInlineBands}
           activeCount={activeFilters.filter((filter) => filter.id !== "query").length}

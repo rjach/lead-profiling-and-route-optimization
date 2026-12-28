@@ -11,8 +11,17 @@ export const SAMPLE_OFFICE = {
   lng: 85.3405461,
 } as const;
 
-/** Businesses farther than this from the office are not added as leads. */
+/**
+ * How far from the office leads are searched until a team chooses its own radius. Businesses
+ * farther than a team's radius are not added as leads.
+ */
 export const LEAD_SEARCH_RADIUS_KM = 4;
+
+/** The range an admin may set the search radius to. Wider areas need many more Google searches to cover. */
+export const MIN_SEARCH_RADIUS_KM = 1;
+export const MAX_SEARCH_RADIUS_KM = 20;
+/** Radius steps: half a kilometre is fine enough for a city, and keeps the search area key short. */
+export const SEARCH_RADIUS_STEP_KM = 0.5;
 
 /** The office's time zone. "Today" on a plan means today here, not on the server. */
 export const OFFICE_TIME_ZONE = "Asia/Kathmandu";
