@@ -84,7 +84,7 @@ export function baselineComparison({ points, baselinePoints, km, baselineKm }: P
   return `${Math.abs(gain)}% ${gain > 0 ? "more" : "fewer"} points than visiting nearest first`;
 }
 
-export const HORIZON_LABEL: Record<PlanHorizon, string> = { WEEK: "1 week", MONTH: "1 month" };
+export const HORIZON_LABEL: Record<PlanHorizon, string> = { WEEK: "1 week", MONTH: "1 month", CUSTOM: "Custom length" };
 
 export const STATUS_LABEL: Record<VisitStatus, string> = {
   PLANNED: "Planned",

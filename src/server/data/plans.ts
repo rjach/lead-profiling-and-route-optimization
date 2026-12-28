@@ -75,7 +75,7 @@ export async function loadPlan(workspaceId: string, id: string): Promise<PlanVie
     rules: plan.rules,
     shift: shiftOf(plan.rules),
     office: plan.office,
-    days: workingDays(plan.startDate, plan.horizon).map(toDay),
+    days: workingDays(plan.startDate, plan.horizon, plan.dayCount).map(toDay),
     routeDays,
     leads: Object.fromEntries(leads.map((lead) => [lead.id, toPlanLead(lead)])),
     backlog: plan.backlog.map(({ leadId, reason }) => ({ leadId, reason })),
@@ -97,7 +97,7 @@ export async function createPlan(
 ): Promise<ActionResult<{ id: string }>> {
   const parsed = parseCreatePlan(input, options.today ?? officeToday());
   if (!parsed.ok) return parsed;
-  const { name, startDate, horizon, shift } = parsed.data;
+  const { name, startDate, horizon, dayCount, shift } = parsed.data;
 
   const [reps, leads, office] = await Promise.all([
     db.salesRep.findMany({
@@ -116,7 +116,7 @@ export async function createPlan(
     return fail("There are no leads to plan yet. Find leads first, then make the plan.", "invalid");
   }
 
-  const dates = workingDays(startDate, horizon);
+  const dates = workingDays(startDate, horizon, dayCount);
   const rules = PLAN_RULES_BY_SHIFT[shift];
   const result = buildPlan({
     leads: leads.map(toEngineLead),
@@ -132,6 +132,7 @@ export async function createPlan(
       name: name ?? defaultPlanName(horizon, dates),
       startDate,
       horizon,
+      dayCount,
       repIds: reps.map((rep) => rep.id),
       office,
       rules,
@@ -173,7 +174,7 @@ export async function forecastNewPlan(
 ): Promise<ActionResult<PlanForecast>> {
   const parsed = parseCreatePlan(input, options.today ?? officeToday());
   if (!parsed.ok) return parsed;
-  const { startDate, horizon, shift } = parsed.data;
+  const { startDate, horizon, dayCount, shift } = parsed.data;
   const [reps, leads, office] = await Promise.all([
     db.salesRep.findMany({
       where: { workspaceId, id: { in: parsed.data.repIds.filter(isObjectId) }, active: true },
@@ -188,7 +189,7 @@ export async function forecastNewPlan(
   const forecast = forecastPlan({
     leads: leads.map(toEngineLead),
     reps,
-    dates: workingDays(startDate, horizon),
+    dates: workingDays(startDate, horizon, dayCount),
     office,
     rules: PLAN_RULES_BY_SHIFT[shift],
   });
@@ -347,10 +348,10 @@ export async function findRepPlanId(repId: string, today: Day): Promise<string |
   const plans = await db.plan.findMany({
     where: { repIds: { has: repId } },
     orderBy: { createdAt: "desc" },
-    select: { id: true, startDate: true, horizon: true },
+    select: { id: true, startDate: true, horizon: true, dayCount: true },
   });
   const spans = plans.map((plan) => {
-    const days = workingDays(plan.startDate, plan.horizon).map(toDay);
+    const days = workingDays(plan.startDate, plan.horizon, plan.dayCount).map(toDay);
     return { id: plan.id, first: days[0] ?? toDay(plan.startDate), last: days[days.length - 1] ?? toDay(plan.startDate) };
   });
   const running = spans.find((span) => span.first <= today && today <= span.last);
@@ -368,13 +369,13 @@ export async function loadRepCurve(workspaceId: string, planId: string): Promise
   if (!isObjectId(planId)) return [];
   const plan = await db.plan.findFirst({
     where: { id: planId, workspaceId },
-    select: { startDate: true, horizon: true, office: true, rules: true },
+    select: { startDate: true, horizon: true, dayCount: true, office: true, rules: true },
   });
   if (!plan) return [];
   const leads = await db.lead.findMany({ where: { workspaceId } });
   return repCountCurve({
     leads: leads.map(toEngineLead),
-    dates: workingDays(plan.startDate, plan.horizon),
+    dates: workingDays(plan.startDate, plan.horizon, plan.dayCount),
     office: plan.office,
     rules: plan.rules,
   });

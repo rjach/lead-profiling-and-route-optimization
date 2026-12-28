@@ -6,7 +6,8 @@ export type ProductCategory = string;
 
 // String-literal copies of the Prisma enums, so the engine stays free of
 // `@prisma/client` while its output still saves without reshaping.
-export type PlanHorizon = "WEEK" | "MONTH";
+/** WEEK and MONTH are fixed lengths. CUSTOM covers a number of working days the manager types. */
+export type PlanHorizon = "WEEK" | "MONTH" | "CUSTOM";
 export type BacklogReason = "TOO_FAR" | "HOURS_DO_NOT_FIT" | "HORIZON_FULL";
 export type Band = "HIGH" | "MEDIUM" | "LOW";
 

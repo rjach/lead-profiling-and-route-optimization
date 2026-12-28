@@ -8,6 +8,10 @@ const DAYS_PER_WEEK = 7;
 const SUNDAY_TO_MONDAY_SHIFT = 6;
 const FIRST_WEEKEND_INDEX = 5;
 
+/** The fewest and most working days a custom plan can cover. Past six weeks a plan goes stale. */
+export const MIN_CUSTOM_DAYS = 1;
+export const MAX_CUSTOM_DAYS = 30;
+
 /** @returns 0 for Monday through 6 for Sunday, by the date's UTC day */
 export function weekdayIndex(date: Date): number {
   return (date.getUTCDay() + SUNDAY_TO_MONDAY_SHIFT) % DAYS_PER_WEEK;
@@ -24,13 +28,17 @@ export function weekdayKey(date: Date): Weekday {
  * @param startDate - First day of the horizon. Only its UTC year, month and day are used.
  * @param horizon - WEEK: the next 5 working days on or after startDate.
  *   MONTH: every working day from startDate up to, not including, the same day next month.
+ *   CUSTOM: the next `dayCount` working days on or after startDate.
+ * @param dayCount - How many working days a CUSTOM plan covers. Kept within
+ *   MIN_CUSTOM_DAYS and MAX_CUSTOM_DAYS; a CUSTOM plan without one covers a week.
  * @returns Dates at UTC midnight, earliest first
  */
-export function workingDays(startDate: Date, horizon: PlanHorizon): Date[] {
+export function workingDays(startDate: Date, horizon: PlanHorizon, dayCount?: number | null): Date[] {
   const start = utcMidnight(startDate);
   const days: Date[] = [];
-  if (horizon === "WEEK") {
-    for (let time = start; days.length < WORKING_DAYS_PER_WEEK; time += MS_PER_DAY) {
+  if (horizon === "WEEK" || horizon === "CUSTOM") {
+    const wanted = horizon === "WEEK" ? WORKING_DAYS_PER_WEEK : customDayCount(dayCount);
+    for (let time = start; days.length < wanted; time += MS_PER_DAY) {
       pushIfWorkingDay(days, time);
     }
     return days;
@@ -38,6 +46,12 @@ export function workingDays(startDate: Date, horizon: PlanHorizon): Date[] {
   const end = sameDayNextMonth(startDate);
   for (let time = start; time < end; time += MS_PER_DAY) pushIfWorkingDay(days, time);
   return days;
+}
+
+/** A stored count, rounded and kept in range, so a bad value never makes an empty or endless plan. */
+function customDayCount(dayCount: number | null | undefined): number {
+  if (dayCount === null || dayCount === undefined || !Number.isFinite(dayCount)) return WORKING_DAYS_PER_WEEK;
+  return Math.min(MAX_CUSTOM_DAYS, Math.max(MIN_CUSTOM_DAYS, Math.round(dayCount)));
 }
 
 function pushIfWorkingDay(days: Date[], time: number): void {
