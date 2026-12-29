@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/components/ui/use-media-query";
 import { LeadMarker, OfficeMarker, YouMarker } from "./map-markers";
 import { FollowButton, FollowYou } from "./map-follow";
 import { MapLabels } from "./map-labels";
+import { MapRouteArrows } from "./map-route-arrows";
 import { MapRouteLine } from "./map-route-line";
 import { MapSearchArea } from "./map-search-area";
 import { MapViewport } from "./map-viewport";
@@ -92,6 +93,11 @@ export default function LeadMapCanvas({
         {drawnRoutes.map((route) => (
           <MapRouteLine key={route.id} route={route} />
         ))}
+        {drawnRoutes.map((route) =>
+          route.arrows ? (
+            <MapRouteArrows key={route.id} route={route} leads={placedLeads} office={showOffice ? office : null} />
+          ) : null,
+        )}
         {showOffice ? <OfficeMarker office={office} /> : null}
         {you && isOnMap(you) ? <YouMarker you={you} /> : null}
         {placedLeads.map((lead) => (

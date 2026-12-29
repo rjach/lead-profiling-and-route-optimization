@@ -62,7 +62,25 @@ export const PARAM = {
   view: "view",
   lead: "lead",
   find: "find",
+  page: "page",
+  rows: "rows",
 } as const;
+
+/** Rows per page the leads table offers. */
+export const PAGE_SIZES = [25, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = 50;
+
+/** @returns The page in the URL, 1-based. Anything else is page 1. */
+export function readPage(params: { get(name: string): string | null }): number {
+  const page = Number(params.get(PARAM.page));
+  return Number.isInteger(page) && page >= 1 ? page : 1;
+}
+
+/** @returns Rows per page from the URL, when it is one of the offered sizes */
+export function readPageSize(params: { get(name: string): string | null }): number {
+  const size = Number(params.get(PARAM.rows));
+  return (PAGE_SIZES as readonly number[]).includes(size) ? size : DEFAULT_PAGE_SIZE;
+}
 
 export type ParamPatch = Partial<Record<(typeof PARAM)[keyof typeof PARAM], string | null>>;
 
