@@ -450,6 +450,21 @@ const columns: DataTableColumn<Lead>[] = [
   sort={sort} onSortChange={setSort} selectedKey={selectedId} onRowClick={(lead) => setSelectedId(lead.id)} />
 ```
 
+## Pagination
+
+```ts
+import { Pagination, slicePage, pageItems } from "@/components/ui/pagination"; // client
+```
+
+A footer for a paged table: "1 to 50 of 213 leads", rows per page, previous and next, and page numbers from `md` up ("2 of 5" below). You hold the page and the size, usually in the URL, and go back to page 1 when the filters or sort change. `slicePage(total, page, pageSize)` gives the clamped `page`, `pageCount` and the `start`/`end` to `slice` the rows with; a page past the end shows the last page.
+
+```tsx
+const slice = slicePage(rows.length, page, pageSize);
+<DataTable data={rows.slice(slice.start, slice.end)} ... />
+<Pagination page={slice.page} pageCount={slice.pageCount} pageSize={pageSize} pageSizes={[25, 50, 100]}
+  total={rows.length} noun="leads" onPageChange={setPage} onPageSizeChange={setPageSize} />
+```
+
 ## Stat
 
 ```ts

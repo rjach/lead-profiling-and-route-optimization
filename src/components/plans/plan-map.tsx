@@ -46,10 +46,10 @@ export function PlanMap({ plan, routeDays, repId, routeDay, selectedLeadId, onSe
     if (!activeDay) return [];
     const color = colorByRep.get(activeDay.repId) ?? FALLBACK_ROUTE_COLOR;
     const isRoad = road.data?.source === "road" && road.data.points.length > 1;
-    if (isRoad && road.data) return [{ id: activeDay.id, color, points: road.data.points }];
+    if (isRoad && road.data) return [{ id: activeDay.id, color, points: road.data.points, arrows: true, officeTag: "Start" }];
     const stops = activeDay.stops.flatMap((stop) => plan.leads[stop.leadId] ?? []);
     const points = [plan.office, ...stops, plan.office].map(({ lat, lng }) => ({ lat, lng }));
-    return [{ id: activeDay.id, color, points, dashed: true }];
+    return [{ id: activeDay.id, color, points, dashed: true, arrows: true, officeTag: "Start" }];
   }, [activeDay, colorByRep, plan.office, plan.leads, road.data]);
 
   const isStraight = activeDay !== null && !road.loading && road.data?.source !== "road";

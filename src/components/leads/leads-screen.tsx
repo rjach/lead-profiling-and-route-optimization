@@ -10,6 +10,7 @@ import { PageContent, PageHeader } from "@/components/shell/page-header";
 import type { LeadBand } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Pagination, slicePage } from "@/components/ui/pagination";
 import type { LeadSearchStatus, LeadView, OfficeView } from "@/server/types";
 import { FindMoreDialog } from "./find-more-dialog";
 import { readDialogPreview } from "./find-more-previews";
@@ -18,7 +19,9 @@ import {
   categoriesInUse,
   filterLeads,
   listActiveFilters,
+  DEFAULT_PAGE_SIZE,
   NO_FILTERS,
+  PAGE_SIZES,
   PARAM,
   resolveSort,
   sortLeads,
@@ -144,14 +147,19 @@ function SetOfficeFirst() {
 /** The lead book: every business found near the office, as a table or a map, with one open beside it. */
 export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }: LeadsScreenProps) {
   const url = useLeadsUrl();
-  const { filters, sort, view, leadId, setParams, setFilters, openLead, closeLead } = url;
+  const { filters, sort, view, leadId, page, pageSize, setParams, setFilters, openLead, closeLead } = url;
   const preview = readDialogPreview(useSearchParams().get(PARAM.find));
   const clock = useOfficeClock(now);
   const { matching, bandCounts } = useVisibleLeads(leads, filters, clock);
   const categories = React.useMemo(() => categoriesInUse(leads), [leads]);
   const sorted = React.useMemo(() => sortLeads(matching, sort), [matching, sort]);
+  // Only the table is paged: the map shows every match, since a pin is cheap and the whole area matters.
+  const slice = slicePage(sorted.length, page, pageSize);
+  const pageLeads = React.useMemo(() => sorted.slice(slice.start, slice.end), [sorted, slice.start, slice.end]);
   const activeFilters = React.useMemo(() => listActiveFilters(filters), [filters]);
   const viewKey = React.useMemo(() => JSON.stringify([filters, sort]), [filters, sort]);
+  // A new page starts at its top row, like new filters do; the map shows every page, so it keeps `viewKey`.
+  const tableKey = `${viewKey}:${slice.page}:${pageSize}`;
   const newIds = useNewLeadIds(leads);
   const highCount = React.useMemo(() => countByBand(leads).HIGH, [leads]);
   const openedLead = React.useMemo(() => leads.find((lead) => lead.id === leadId) ?? null, [leads, leadId]);
@@ -195,17 +203,35 @@ export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }:
             totalCount={leads.length}
           />
           {view === "table" ? (
-            <LeadsTable
-              leads={sorted}
-              clock={clock}
-              sort={sort}
-              onSortChange={(next) => setParams({ [PARAM.sort]: toSortParam(resolveSort(sort, next)) })}
-              selectedId={openedLead?.id ?? null}
-              viewKey={viewKey}
-              onOpen={openLead}
-              newIds={newIds}
-              empty={noMatches}
-            />
+            <>
+              <LeadsTable
+                leads={pageLeads}
+                clock={clock}
+                sort={sort}
+                onSortChange={(next) => setParams({ [PARAM.sort]: toSortParam(resolveSort(sort, next)), [PARAM.page]: null })}
+                selectedId={openedLead?.id ?? null}
+                viewKey={tableKey}
+                onOpen={openLead}
+                newIds={newIds}
+                empty={noMatches}
+              />
+              {/* Fewer leads than the smallest page fit on one page, so the bar would only say so. */}
+              {sorted.length > PAGE_SIZES[0] ? (
+                <Pagination
+                  className="shrink-0 px-4 py-2 md:px-6"
+                  page={slice.page}
+                  pageCount={slice.pageCount}
+                  pageSize={pageSize}
+                  pageSizes={PAGE_SIZES}
+                  total={sorted.length}
+                  noun="leads"
+                  onPageChange={(next) => setParams({ [PARAM.page]: next === 1 ? null : String(next) })}
+                  onPageSizeChange={(next) =>
+                    setParams({ [PARAM.rows]: next === DEFAULT_PAGE_SIZE ? null : String(next), [PARAM.page]: null })
+                  }
+                />
+              ) : null}
+            </>
           ) : matching.length > 0 ? (
             <LeadsMap leads={sorted} office={office} selectedId={openedLead?.id ?? null} viewKey={viewKey} onOpen={openLead} />
           ) : (
@@ -238,7 +264,7 @@ export function LeadsScreen({ leads, office, searchStatus, maxPerRequest, now }:
         status={searchStatus}
         maxPerRequest={maxPerRequest}
         onShowNew={() =>
-          setParams({ ...CLEARED_FILTER_PARAMS, [PARAM.find]: null, [PARAM.view]: null, [PARAM.sort]: NEWEST_FIRST })
+          setParams({ ...CLEARED_FILTER_PARAMS, [PARAM.find]: null, [PARAM.view]: null, [PARAM.sort]: NEWEST_FIRST, [PARAM.page]: null })
         }
         preview={preview}
       />

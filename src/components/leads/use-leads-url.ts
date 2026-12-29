@@ -2,7 +2,17 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
-import { PARAM, readFilters, readSort, toParamPatch, type LeadFilters, type LeadsView, type ParamPatch } from "./lead-filters";
+import {
+  PARAM,
+  readFilters,
+  readPage,
+  readPageSize,
+  readSort,
+  toParamPatch,
+  type LeadFilters,
+  type LeadsView,
+  type ParamPatch,
+} from "./lead-filters";
 
 function writeParams(patch: ParamPatch, mode: "push" | "replace"): void {
   const url = new URL(window.location.href);
@@ -24,10 +34,13 @@ export function useLeadsUrl() {
   const view: LeadsView = params.get(PARAM.view) === "map" ? "map" : "table";
   const leadId = params.get(PARAM.lead);
   const isFinding = params.get(PARAM.find) !== null;
+  const page = readPage(params);
+  const pageSize = readPageSize(params);
 
   const setParams = React.useCallback((patch: ParamPatch) => writeParams(patch, "replace"), []);
+  // Other filters make other pages, so a change of filters starts again from page 1.
   const setFilters = React.useCallback(
-    (patch: Partial<LeadFilters>) => writeParams(toParamPatch(patch), "replace"),
+    (patch: Partial<LeadFilters>) => writeParams({ ...toParamPatch(patch), [PARAM.page]: null }, "replace"),
     [],
   );
   /** Opening a panel adds a history entry, so Back closes it. Moving between leads does not. */
@@ -37,5 +50,5 @@ export function useLeadsUrl() {
   }, []);
   const closeLead = React.useCallback(() => writeParams({ [PARAM.lead]: null }, "replace"), []);
 
-  return { filters, sort, view, leadId, isFinding, setParams, setFilters, openLead, closeLead };
+  return { filters, sort, view, leadId, isFinding, page, pageSize, setParams, setFilters, openLead, closeLead };
 }

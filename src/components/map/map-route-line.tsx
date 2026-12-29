@@ -7,6 +7,8 @@ import type { MapRoute } from "./types";
 const LINE_WIDTH = 4;
 const CASING_WIDTH = 8;
 const CASING_OPACITY = 0.85;
+const MUTED_WIDTH = 3;
+const MUTED_OPACITY = 0.45;
 const DASH = "1 8";
 const MIN_POINTS = 2;
 
@@ -25,14 +27,18 @@ export function MapRouteLine({ route }: { route: MapRoute }) {
   const casingRef = useStroke("var(--surface)");
   const lineRef = useStroke(toThemeColor(route.color));
   const lineOptions = React.useMemo(
-    () => ({ weight: LINE_WIDTH, dashArray: route.dashed ? DASH : undefined }),
-    [route.dashed],
+    () =>
+      route.muted
+        ? { weight: MUTED_WIDTH, opacity: MUTED_OPACITY, dashArray: route.dashed ? DASH : undefined }
+        : { weight: LINE_WIDTH, dashArray: route.dashed ? DASH : undefined },
+    [route.dashed, route.muted],
   );
   const hasLine = route.points.length >= MIN_POINTS;
   const positions = hasLine ? route.points : [];
   return (
     <>
-      <Polyline ref={casingRef} positions={positions} pathOptions={CASING_OPTIONS} interactive={false} />
+      {/* A muted line stays flat, so the leg in focus is the only one that stands off the map. */}
+      {route.muted ? null : <Polyline ref={casingRef} positions={positions} pathOptions={CASING_OPTIONS} interactive={false} />}
       <Polyline ref={lineRef} positions={positions} pathOptions={lineOptions} interactive={false} />
     </>
   );

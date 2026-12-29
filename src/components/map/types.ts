@@ -20,6 +20,12 @@ export type MapRoute = {
   color: string;
   points: MapPoint[];
   dashed?: boolean;
+  /** Draws chevrons along the line, pointing the way the route runs. */
+  arrows?: boolean;
+  /** With `arrows`: a tag on the office pin, such as "Start" for a route that leaves the office. */
+  officeTag?: string;
+  /** A thin, faded line: the rest of the day around the leg in focus. */
+  muted?: boolean;
 };
 
 export type LeadMapProps = {

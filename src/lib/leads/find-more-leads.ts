@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { distanceKm } from "@/lib/geo";
 
 import { isGooglePlace, PlacesApiError, type GooglePlace, type PlacesClient } from "./google-places";
+import { BusinessIndex, leadIdentity, placeIdentity } from "./lead-identity";
 import { isLeadCandidate, placeLocation, placeTrade, toLeadData } from "./lead-mapper";
 import { withLeadSearchLock } from "./search-lock";
 import { completeTask, nextPendingTask, seedRootTasks, type SearchArea } from "./search-tasks";
@@ -43,6 +44,8 @@ type Candidate = { place: GooglePlace; foundBy: string[] };
 type SearchState = {
   workspaceId: string;
   leadPlaceIds: Set<string>;
+  /** The team's leads by name, phone, website and position, to catch one shop listed under two place IDs. */
+  businesses: BusinessIndex;
   reserve: Map<string, Candidate>;
 };
 
@@ -51,8 +54,8 @@ type SearchState = {
  *
  * Places Google already returned are used first, because they are free. Only
  * when those run out does it run the next unfinished searches. A business is
- * never added twice: leads are keyed by Google place ID, and a search that has
- * run is never run again. Leads are kept per team; places and searches are shared, so a place one
+ * never added twice: leads are keyed by Google place ID, a second Google listing
+ * of a shop the team already has is skipped, and a search that has run is never run again. Leads are kept per team; places and searches are shared, so a place one
  * team paid for is free for the next. A team only gets places found by the searches it chose.
  *
  * @param count - How many leads to add, from 1 to MAX_LEADS_PER_REQUEST
@@ -123,7 +126,7 @@ export async function addLeadsFromScrapedPlaces(
  */
 export async function countReadyCandidates(db: PrismaClient, area: SearchArea, workspaceId: string): Promise<number> {
   const state = await loadSearchState(db, area, workspaceId);
-  return state.reserve.size;
+  return pickDistinct([...state.reserve.values()], state.businesses.copy(), Number.POSITIVE_INFINITY).length;
 }
 
 /**
@@ -166,12 +169,16 @@ function queryFor(searchLabel: string): string {
 
 async function loadSearchState(db: PrismaClient, area: SearchArea, workspaceId: string): Promise<SearchState> {
   const [leads, scrapedPlaces] = await Promise.all([
-    db.lead.findMany({ where: { workspaceId }, select: { googlePlaceId: true } }),
+    db.lead.findMany({
+      where: { workspaceId },
+      select: { googlePlaceId: true, name: true, phone: true, website: true, lat: true, lng: true },
+    }),
     db.scrapedPlace.findMany({ select: { googlePlaceId: true, foundBy: true, raw: true } }),
   ]);
   const state: SearchState = {
     workspaceId,
     leadPlaceIds: new Set(leads.map((lead) => lead.googlePlaceId)),
+    businesses: new BusinessIndex(leads.map(leadIdentity)),
     reserve: new Map(),
   };
   for (const scraped of scrapedPlaces) {
@@ -196,6 +203,7 @@ function offerToReserve(state: SearchState, candidate: Candidate, area: SearchAr
     foundByThisTeam &&
     sellsTeamLine &&
     !state.leadPlaceIds.has(candidate.place.id) &&
+    !state.businesses.has(placeIdentity(candidate.place)) &&
     isLeadCandidate(candidate.place, area.office, area.radiusKm);
   if (isNewLeadCandidate) state.reserve.set(candidate.place.id, candidate);
 }
@@ -224,7 +232,12 @@ async function addBestCandidates(
   workspaceId: string,
 ): Promise<number> {
   if (limit <= 0) return 0;
-  const best = [...state.reserve.values()].sort(bestFirst(area)).slice(0, limit);
+  const ranked = [...state.reserve.values()].sort(bestFirst(area));
+  const best = pickDistinct(ranked, state.businesses, limit);
+  // Listings passed over were second copies of a shop the team now has, so they never become leads.
+  for (const candidate of ranked) {
+    if (state.businesses.has(placeIdentity(candidate.place))) state.reserve.delete(candidate.place.id);
+  }
   if (best.length === 0) return 0;
   await db.lead.createMany({
     data: best.map((candidate) => toLeadData(candidate.place, candidate.foundBy, workspaceId, area.labels)),
@@ -234,6 +247,24 @@ async function addBestCandidates(
     state.leadPlaceIds.add(place.id);
   }
   return best.length;
+}
+
+/**
+ * Take candidates in order, skipping any that is the same shop as a lead or as one taken before it.
+ * Adds each one taken to `businesses`.
+ *
+ * @returns At most `limit` candidates, no two of them one business
+ */
+function pickDistinct(ranked: Candidate[], businesses: BusinessIndex, limit: number): Candidate[] {
+  const picked: Candidate[] = [];
+  for (const candidate of ranked) {
+    if (picked.length >= limit) break;
+    const identity = placeIdentity(candidate.place);
+    if (businesses.has(identity)) continue;
+    businesses.add(identity);
+    picked.push(candidate);
+  }
+  return picked;
 }
 
 function uniqueById(places: GooglePlace[]): GooglePlace[] {
