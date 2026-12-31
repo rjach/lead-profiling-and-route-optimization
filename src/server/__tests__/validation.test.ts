@@ -114,6 +114,9 @@ describe("custom plan length", () => {
     expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 12 }, TODAY)).toMatchObject({ ok: true, data: { dayCount: 12 } });
     expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: "12" }, TODAY)).toMatchObject({ ok: true, data: { dayCount: 12 } });
     expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM" }, TODAY)).toMatchObject({ ok: false, fieldErrors: { dayCount: expect.any(String) } });
+    // The form sends null for the fixed lengths.
+    expect(parseCreatePlan({ ...validPlan, horizon: "WEEK", dayCount: null }, TODAY)).toMatchObject({ ok: true, data: { dayCount: null } });
+    expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: null }, TODAY)).toMatchObject({ ok: false, fieldErrors: { dayCount: expect.any(String) } });
     expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 31 }, TODAY)).toMatchObject({ ok: false, fieldErrors: { dayCount: expect.any(String) } });
     expect(parseCreatePlan({ ...validPlan, horizon: "CUSTOM", dayCount: 2.5 }, TODAY)).toMatchObject({ ok: false });
     expect(parseCreatePlan({ ...validPlan, horizon: "WEEK", dayCount: 12 }, TODAY)).toMatchObject({ ok: true, data: { dayCount: null } });

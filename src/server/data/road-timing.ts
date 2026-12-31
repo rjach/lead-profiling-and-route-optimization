@@ -55,7 +55,7 @@ export async function timeDayOnRoads(workspaceId: string, routeDayId: string, ro
   // planned, and the day is marked so it is not measured again on every view.
   const data = timed
     ? {
-        stops: timed.stops.map((stop): RouteStop => ({ ...stop, status: "PLANNED", note: notesById(stops).get(stop.leadId) ?? null })),
+        stops: timed.stops.map((stop): RouteStop => ({ ...stop, status: "PLANNED", note: notesById(stops).get(stop.leadId) ?? null, sale: null })),
         totals: timed.totals,
         roadPath: [],
         roadTimed: true,

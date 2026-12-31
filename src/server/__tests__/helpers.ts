@@ -54,6 +54,7 @@ export function storedStop(leadId: string, order: number, status: VisitStatus = 
     points: 5,
     status,
     note: null,
+    sale: null,
   };
 }
 

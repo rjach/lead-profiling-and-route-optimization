@@ -37,6 +37,22 @@ export type Day = string;
 
 export type VisitStatus = "PLANNED" | "VISITED" | "SKIPPED" | "NOT_INTERESTED";
 
+/** How far a visit got toward a sale. Only a VISITED stop has one. */
+export type SaleOutcome = "INTERESTED" | "SAMPLE_LEFT" | "ORDER_PLACED";
+
+/** What a rep recorded after a visit. */
+export type SaleView = {
+  outcome: SaleOutcome;
+  /** In the office's currency. Only an ORDER_PLACED sale has one, and even then it may be unknown. */
+  orderValue: number | null;
+  contactName: string | null;
+  /** Full ISO timestamp. */
+  recordedAt: string;
+};
+
+/** What a rep sends to record a sale. The server stamps the time. */
+export type SaleInput = { outcome: SaleOutcome; orderValue?: number | null; contactName?: string | null };
+
 export type LatLngPoint = { lat: number; lng: number };
 
 /** A lead with its score and its position relative to the office. */
@@ -77,6 +93,7 @@ export type LeadVisit = {
   /** 24-hour "HH:MM". */
   start: string;
   status: VisitStatus;
+  sale: SaleView | null;
 };
 
 export type LeadDetail = LeadView & {
@@ -173,6 +190,8 @@ export type StopView = {
   points: number;
   status: VisitStatus;
   note: string | null;
+  /** Null until the rep records how a visit went, and on every stop that is not VISITED. */
+  sale: SaleView | null;
 };
 
 export type RouteDayView = {
@@ -257,6 +276,8 @@ export type SetStopStatusInput = {
   leadId: string;
   status: VisitStatus;
   note?: string | null;
+  /** Leaving it out keeps the sale already there; null clears it. Dropped when status is not VISITED. */
+  sale?: SaleInput | null;
 };
 
 export type StopStatusResult = {
@@ -265,6 +286,7 @@ export type StopStatusResult = {
   leadId: string;
   status: VisitStatus;
   note: string | null;
+  sale: SaleView | null;
   /** True when this change recorded the last open stop of the rep's day. */
   dayComplete: boolean;
 };
@@ -451,4 +473,51 @@ export type JourneyPath = RoadPath & {
    * Null when the rep is already back at the office, or there is no day to follow.
    */
   home: { km: number; minutes: number } | null;
+};
+
+/** How far back a report looks, ending today at the office. */
+export type ReportRange = "7" | "30" | "90" | "all";
+
+/** One group in a report: a rep, a direction from the office, or a product line. */
+export type ReportRow = {
+  key: string;
+  label: string;
+  /** Visits planned on days that have already come. */
+  planned: number;
+  /** Visits that happened: VISITED or NOT_INTERESTED. */
+  done: number;
+  interested: number;
+  samples: number;
+  orders: number;
+  /** Sum of the orders with a value. Orders without one count in `orders` only. */
+  orderValue: number;
+  /** orders / done, from 0 to 1. Null before any visit happened. */
+  conversion: number | null;
+  /** Km driven on days the rep went out. Null for groups that do not own whole days (areas, lines). */
+  km: number | null;
+};
+
+export type ReportTotals = Omit<ReportRow, "key" | "label" | "km"> & {
+  skipped: number;
+  /** Visits still PLANNED on a day that has passed: nobody recorded them. */
+  unrecorded: number;
+  km: number;
+  /** Km per order. Null without orders. */
+  kmPerOrder: number | null;
+};
+
+export type ReportDayPoint = { date: Day; planned: number; done: number; orders: number };
+
+export type ReportView = {
+  range: ReportRange;
+  /** First and last day covered. `from` is null for "all" with no visits. */
+  from: Day | null;
+  to: Day;
+  currency: string;
+  totals: ReportTotals;
+  byRep: ReportRow[];
+  byArea: ReportRow[];
+  byLine: ReportRow[];
+  /** One point per working day on a plan in the range, oldest first, days without stops included. */
+  daily: ReportDayPoint[];
 };

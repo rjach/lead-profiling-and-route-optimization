@@ -154,7 +154,7 @@ export function planRemaining(input: {
     for (const routeDay of result.routeDays) {
       const key = slotKey(routeDay.repId, routeDay.date);
       const stored = group.days.find((day) => slotKey(day.repId, day.date) === key) as StoredDay;
-      const stops = routeDay.stops.map((stop) => ({ ...stop, status: "PLANNED" as const, note: null }));
+      const stops = routeDay.stops.map((stop) => ({ ...stop, status: "PLANNED" as const, note: null, sale: null }));
       rebuilt.set(stored.id, { id: stored.id, stops, totals: routeDay.totals });
       for (const stop of stops) placements.set(stop.leadId, key);
     }

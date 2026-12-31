@@ -174,6 +174,23 @@ type BacklogItem {
   reason BacklogReason
 }
 
+/// How far a visit got toward a sale. Only a VISITED stop has one; NOT_INTERESTED already says no.
+enum SaleOutcome {
+  INTERESTED
+  SAMPLE_LEFT
+  ORDER_PLACED
+}
+
+/// What a rep recorded after a visit, beyond the fact that it happened.
+type SaleResult {
+  outcome     SaleOutcome
+  /// The order's value in the office's currency. Only set when the outcome is ORDER_PLACED.
+  orderValue  Float?
+  /// The person the rep spoke to, such as the owner or the store manager.
+  contactName String?
+  recordedAt  DateTime
+}
+
 type RouteStop {
   leadId      String      @db.ObjectId
   order       Int
@@ -186,6 +203,8 @@ type RouteStop {
   points      Int
   status      VisitStatus @default(PLANNED)
   note        String?
+  /// Unset until the rep records how a visit went. Cleared when the stop is no longer VISITED.
+  sale        SaleResult?
 }
 
 type RouteTotals {

@@ -1,4 +1,4 @@
-import type { Lead, Plan, RouteDay, RouteStop, SalesRep } from "@prisma/client";
+import type { Lead, Plan, RouteDay, RouteStop, SaleResult, SalesRep } from "@prisma/client";
 import { z } from "zod";
 
 import { PLAN_RULES_BY_SHIFT, readTravelMode, TRAVEL_MODES, type PlanShift, type PlanTravelMode } from "@/lib/config";
@@ -7,13 +7,17 @@ import { MAX_CUSTOM_DAYS, MIN_CUSTOM_DAYS } from "@/lib/engine/calendar";
 
 import { fromDay, toDay } from "../dates";
 import { fail, failFromZod, ok, type ActionResult } from "../result";
-import type { Day, PlanHorizon, PlanSummary, RepTotals, RouteDayView, StopView, VisitStatus } from "../types";
+import type { Day, PlanHorizon, PlanSummary, RepTotals, RouteDayView, SaleView, StopView, VisitStatus } from "../types";
 import { countProgress, roundKm, toEngineLead, toPlanRep } from "./mappers";
 
 export const PLAN_NAME_MAX_LENGTH = 80;
 const NOTE_MAX_LENGTH = 500;
 const MAX_YEARS_AHEAD = 1;
 const VISIT_STATUSES = ["PLANNED", "VISITED", "SKIPPED", "NOT_INTERESTED"] as const;
+export const SALE_OUTCOMES = ["INTERESTED", "SAMPLE_LEFT", "ORDER_PLACED"] as const;
+export const CONTACT_NAME_MAX_LENGTH = 80;
+/** Far above any real order, so a stray extra digit is caught. */
+export const ORDER_VALUE_MAX = 100_000_000;
 
 const trimmed = (value: unknown) => (typeof value === "string" ? value.trim() : value);
 const emptyAsMissing = (value: unknown) => (trimmed(value) === "" ? undefined : trimmed(value));
@@ -23,6 +27,8 @@ const dayCountRange = `Enter from ${MIN_CUSTOM_DAYS} to ${MAX_CUSTOM_DAYS} worki
 
 /** A typed count arrives as a number from the form and as text from the forecast URL. */
 const asCount = (value: unknown) => {
+  // The form sends null for the fixed lengths, which have no count of their own.
+  if (value === null) return undefined;
   const clean = emptyAsMissing(value);
   return typeof clean === "string" ? Number(clean) : clean;
 };
@@ -97,7 +103,58 @@ export const setStopStatusSchema = z.object({
       z.string().max(NOTE_MAX_LENGTH, `Keep the note to ${NOTE_MAX_LENGTH} characters or fewer.`).nullish(),
     )
     .optional(),
+  sale: z
+    .object({
+      outcome: z.enum(SALE_OUTCOMES, "Choose interested, sample left or order placed."),
+      orderValue: z
+        .number("Enter the order value as a number.")
+        .positive("Enter an order value above zero, or leave it empty.")
+        .max(ORDER_VALUE_MAX, "That order value looks too large. Check the number.")
+        .nullish(),
+      contactName: z.preprocess(
+        (value) => (trimmed(value) === "" ? null : trimmed(value)),
+        z.string().max(CONTACT_NAME_MAX_LENGTH, `Keep the name to ${CONTACT_NAME_MAX_LENGTH} characters or fewer.`).nullish(),
+      ),
+    })
+    .nullish(),
 });
+
+type ParsedSale = NonNullable<z.infer<typeof setStopStatusSchema>["sale"]>;
+
+/**
+ * The sale to store after a stop change. Only a VISITED stop keeps one, and only an order has a value.
+ *
+ * @param sent - What the client sent: undefined keeps the stored sale, null clears it
+ * @param stored - The sale already on the stop
+ * @param now - The time a new sale is stamped with
+ */
+export function nextSale(
+  status: VisitStatus,
+  sent: ParsedSale | null | undefined,
+  stored: SaleResult | null,
+  now: Date,
+): SaleResult | null {
+  if (status !== "VISITED") return null;
+  if (sent === undefined) return stored;
+  if (sent === null) return null;
+  return {
+    outcome: sent.outcome,
+    orderValue: sent.outcome === "ORDER_PLACED" ? (sent.orderValue ?? null) : null,
+    contactName: sent.contactName ?? null,
+    recordedAt: now,
+  };
+}
+
+/** @returns The stored sale as screens read it */
+export function toSaleView(sale: SaleResult | null | undefined): SaleView | null {
+  if (!sale) return null;
+  return {
+    outcome: sale.outcome,
+    orderValue: sale.orderValue ?? null,
+    contactName: sale.contactName ?? null,
+    recordedAt: sale.recordedAt.toISOString(),
+  };
+}
 
 const dayAndMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const monthAndYear = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -135,7 +192,7 @@ export function shiftOf(rules: PlanRules): PlanShift | null {
 
 /** @returns The stored stop as screens read it */
 export function toStopView(stop: RouteStop): StopView {
-  return { ...stop, note: stop.note ?? null };
+  return { ...stop, note: stop.note ?? null, sale: toSaleView(stop.sale) };
 }
 
 /** @returns The stored route day as screens read it, stops in visiting order */
