@@ -24,6 +24,7 @@ import { useJourneyPath } from "./journey/use-journey-path";
 import { useVisitLock, VisitLockBanner, VisitLockContext } from "./visit-lock";
 import { useLiveJourney } from "./journey/use-live-journey";
 import { useTravelMode } from "./journey/use-travel-mode";
+import { OutboxBanner } from "./outbox-banner";
 import { useStopOutcomes } from "./use-stop-outcomes";
 
 /** Keeps the day in the address, so a reload or a shared link opens the same day. */
@@ -124,7 +125,7 @@ export function ItineraryScreen({
 }: ItineraryScreenProps) {
   const [date, setDate] = React.useState(startDate);
   const [selectedLeadId, setSelectedLeadId] = React.useState<string | null>(null);
-  const { days, recordOutcome, saveNote } = useStopOutcomes(itinerary.days);
+  const { days, recordOutcome, saveNote, saveSale, outbox } = useStopOutcomes(itinerary.days);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const mapRef = React.useRef<HTMLDivElement>(null);
   const panelId = React.useId();
@@ -185,6 +186,7 @@ export function ItineraryScreen({
           </div>
           <div id={panelId} role="tabpanel" aria-label={formatLongDay(day.date)} className={DAY_GRID_CLASS}>
             <div className="flex flex-col gap-5">
+              <OutboxBanner outbox={outbox} />
               {view === "rep" && visitLock.status === "locked" ? <VisitLockBanner lock={visitLock} /> : null}
               {view === "rep" && visitLock.status !== "locked" ? <AlertsNudge /> : null}
               <DaySummary day={day} isToday={isToday} />
@@ -206,6 +208,7 @@ export function ItineraryScreen({
                   onSelect={selectFromTimeline}
                   onRecord={(stop, status) => recordOutcome(routeDayId, stop, status)}
                   onSaveNote={(stop, note) => saveNote(routeDayId, stop, note)}
+                  onSaveSale={(stop, sale) => saveSale(routeDayId, stop, sale)}
                 />
               </>
             ) : (

@@ -1,4 +1,4 @@
-import { CalendarDays, LayoutDashboard, MapPin, Route, Settings, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarDays, LayoutDashboard, MapPin, Route, Settings, Users, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export interface NavItem {
@@ -20,6 +20,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/leads", label: "Leads", icon: MapPin, roles: ["ADMIN"] },
   { href: "/reps", label: "Reps", icon: Users, roles: ["ADMIN"] },
   { href: "/plans", label: "Plans", icon: CalendarDays, roles: ["ADMIN"] },
+  { href: "/reports", label: "Reports", icon: BarChart3, roles: ["ADMIN"] },
   { href: "/settings", label: "Settings", icon: Settings, roles: ["ADMIN", "REP"] },
 ];
 

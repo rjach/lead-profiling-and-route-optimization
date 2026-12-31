@@ -94,3 +94,25 @@ export function pointAtOffsetKm(origin: LatLng, offset: { eastKm: number; northK
     lng: origin.lng + offset.eastKm / kmPerDegreeLng(origin.lat),
   };
 }
+
+/** The eight compass directions, clockwise from north. */
+export const COMPASS_SECTORS = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"] as const;
+export type CompassSector = (typeof COMPASS_SECTORS)[number];
+
+/** Closer than this the direction is noise: the lead is next door to the office. */
+const NEXT_DOOR_KM = 0.1;
+export const NEXT_DOOR = "Next to the office";
+
+/**
+ * Which way a point lies from an origin, in eight 45° sectors.
+ *
+ * @returns "North", "South-east" and so on, or NEXT_DOOR within 100 m
+ */
+export function compassSector(origin: LatLng, point: LatLng): CompassSector | typeof NEXT_DOOR {
+  const { eastKm, northKm } = offsetKm(origin, point);
+  if (Math.hypot(eastKm, northKm) < NEXT_DOOR_KM) return NEXT_DOOR;
+  // Bearing clockwise from north, then shifted half a sector so north covers -22.5° to 22.5°.
+  const bearing = (Math.atan2(eastKm, northKm) * 180) / Math.PI;
+  const sector = Math.floor((((bearing + 360) % 360) + 22.5) / 45) % COMPASS_SECTORS.length;
+  return COMPASS_SECTORS[sector];
+}

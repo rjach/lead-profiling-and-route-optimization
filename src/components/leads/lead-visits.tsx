@@ -5,6 +5,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LeadVisit, VisitStatus } from "@/server/types";
+import { describeSale, getSaleOutcome } from "@/components/itinerary/outcomes";
 import { useLeadVisits } from "./use-lead-visits";
 
 const STATUS: Record<VisitStatus, { label: string; variant: Exclude<BadgeVariant, "band"> }> = {
@@ -25,6 +26,9 @@ const dayFormat = new Intl.DateTimeFormat("en-GB", {
 
 function VisitRow({ visit }: { visit: LeadVisit }) {
   const status = STATUS[visit.status] ?? STATUS.PLANNED;
+  // A recorded sale says more than "Visited", so it takes the badge and its details join the second line.
+  const sale = visit.sale ? getSaleOutcome(visit.sale.outcome) : null;
+  const badge = sale ? { label: sale.label, variant: sale.badge as Exclude<BadgeVariant, "band"> } : status;
   return (
     <li>
       <Link
@@ -38,8 +42,9 @@ function VisitRow({ visit }: { visit: LeadVisit }) {
           <span className="truncate text-caption text-fg-3">
             {visit.repName}, {visit.planName}
           </span>
+          {visit.sale ? <span className="truncate text-caption text-fg-2">{describeSale(visit.sale)}</span> : null}
         </span>
-        <Badge variant={status.variant}>{status.label}</Badge>
+        <Badge variant={badge.variant}>{badge.label}</Badge>
       </Link>
     </li>
   );

@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { PlanLead, PlanRep, StopView, VisitStatus } from "@/server/types";
+import { describeSale } from "@/components/itinerary/outcomes";
 import { formatKm, formatMinutes, STATUS_LABEL } from "./format";
 import { repCssColor } from "./rep-identity";
 
@@ -65,6 +66,7 @@ export function StopItem({ stop, lead, rep, selected, onSelect, onChange }: Stop
           />
         </div>
         <StopTimes stop={stop} />
+        {stop.sale ? <p className="text-small font-medium text-success-text">{describeSale(stop.sale)}</p> : null}
         {lead ? (
           <p className="pt-0.5 text-small leading-5 text-fg-2">
             <Badge variant="band" band={lead.score.band} className="mr-2 align-bottom" />

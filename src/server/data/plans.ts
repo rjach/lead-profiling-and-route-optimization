@@ -14,11 +14,13 @@ import {
   defaultPlanName,
   parseCreatePlan,
   planNameSchema,
+  nextSale,
   setStopStatusSchema,
   shiftOf,
   sumRepTotals,
   toPlanSummary,
   toRouteDayView,
+  toSaleView,
 } from "./plan-logic";
 import { planRemaining, splitForReplan, type RebuiltDay } from "./replan";
 import { timePlanOnRoads } from "./road-timing";
@@ -243,7 +245,7 @@ export async function renamePlan(
 export async function setStopStatus(input: unknown, actor: Actor): Promise<ActionResult<StopStatusResult>> {
   const parsed = setStopStatusSchema.safeParse(input);
   if (!parsed.success) return failFromZod(parsed.error);
-  const { routeDayId, leadId, status, note } = parsed.data;
+  const { routeDayId, leadId, status, note, sale } = parsed.data;
   if (!isObjectId(routeDayId) || !isObjectId(leadId)) return fail(MISSING_STOP, "not_found");
 
   const routeDay = await db.routeDay.findFirst({ where: { id: routeDayId, workspaceId: actor.workspaceId } });
@@ -252,14 +254,15 @@ export async function setStopStatus(input: unknown, actor: Actor): Promise<Actio
   if (!actsFor(actor, routeDay.repId)) return forbidden(NOT_YOUR_ROUTE);
 
   const savedNote = note === undefined ? (stop.note ?? null) : note;
+  const savedSale = nextSale(status, sale, stop.sale ?? null, new Date());
   await db.routeDay.update({
     where: { id: routeDayId },
-    data: { stops: { updateMany: { where: { leadId }, data: { status, note: savedNote } } } },
+    data: { stops: { updateMany: { where: { leadId }, data: { status, note: savedNote, sale: savedSale } } } },
   });
   // The day is finished when this change recorded its last open stop.
   const othersOpen = routeDay.stops.some((each) => each.leadId !== leadId && each.status === "PLANNED");
   const dayComplete = stop.status === "PLANNED" && status !== "PLANNED" && !othersOpen;
-  return ok({ planId: routeDay.planId, routeDayId, leadId, status, note: savedNote, dayComplete });
+  return ok({ planId: routeDay.planId, routeDayId, leadId, status, note: savedNote, sale: toSaleView(savedSale), dayComplete });
 }
 
 const visitOrder = (stops: { leadId: string }[]) => stops.map((stop) => stop.leadId).join(",");

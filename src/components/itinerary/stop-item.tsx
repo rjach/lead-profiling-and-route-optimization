@@ -5,10 +5,11 @@ import { FollowUpButton } from "@/components/follow-ups/follow-up-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/components/ui/cn";
-import type { Day, VisitStatus } from "@/server/types";
+import type { Day, SaleInput, VisitStatus } from "@/server/types";
 import type { ItineraryStop } from "./itinerary-data";
 import { describeHours, formatDistance } from "./itinerary-format";
-import { getOutcome } from "./outcomes";
+import { getOutcome, getSaleOutcome } from "./outcomes";
+import { SaleResult } from "./sale-result";
 import { OutcomeButtons, ReachButtons } from "./stop-actions";
 import { StopMarker } from "./stop-marker";
 import { StopNote } from "./stop-note";
@@ -31,6 +32,7 @@ interface StopItemProps {
   onSelect: () => void;
   onRecord: (status: VisitStatus) => void;
   onSaveNote: (note: string) => void;
+  onSaveSale: (sale: SaleInput | null) => void;
 }
 
 /** Under this the two leads share a building, and "0 m" would read like a mistake. */
@@ -78,9 +80,11 @@ function StopDetails({ stop, date }: { stop: ItineraryStop; date: Day }) {
 
 /** One stop on the timeline: when, who, why, how to reach them, and how it went. */
 export function StopItem(props: StopItemProps) {
-  const { id, stop, date, repId, color, isNext, isSelected, onSelect, onRecord, onSaveNote } = props;
+  const { id, stop, date, repId, color, isNext, isSelected, onSelect, onRecord, onSaveNote, onSaveSale } = props;
   const { lead, order } = stop;
   const outcome = getOutcome(stop.status);
+  // A recorded sale says more than "Visited", so it takes the badge.
+  const badge = stop.sale ? getSaleOutcome(stop.sale.outcome) : outcome;
   const isLocked = React.useContext(VisitLockContext).status !== "open";
   const followUpButton = props.canSchedule !== false ? (
     <FollowUpButton leadId={stop.leadId} leadName={lead.name} repId={repId} className="h-11 sm:h-7" />
@@ -102,9 +106,9 @@ export function StopItem(props: StopItemProps) {
       <div className="flex min-h-7 flex-wrap items-center gap-x-2">
         <span className="tabular font-mono text-title font-medium text-fg">{stop.start}</span>
         <span className="text-small text-fg-3">{describeLeg(stop)}</span>
-        {outcome ? (
-          <Badge variant={outcome.badge} className="ml-auto">
-            {outcome.label}
+        {badge ? (
+          <Badge variant={badge.badge} className="ml-auto">
+            {badge.label}
           </Badge>
         ) : isNext ? (
           <Badge variant="info" className="ml-auto">
@@ -123,6 +127,9 @@ export function StopItem(props: StopItemProps) {
         </div>
       </Fold>
       <Fold open={outcome !== null}>
+        {stop.status === "VISITED" ? (
+          <SaleResult leadName={lead.name} sale={stop.sale} disabled={isLocked} onSave={onSaveSale} />
+        ) : null}
         <StopNote leadName={lead.name} note={stop.note} onSave={onSaveNote}>
           <Button
             size="sm"

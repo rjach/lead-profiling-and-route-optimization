@@ -26,6 +26,9 @@ export const SEARCH_RADIUS_STEP_KM = 0.5;
 /** The office's time zone. "Today" on a plan means today here, not on the server. */
 export const OFFICE_TIME_ZONE = "Asia/Kathmandu";
 
+/** The currency order values are recorded in, as an ISO 4217 code. */
+export const OFFICE_CURRENCY = "NPR";
+
 /** How long a rep is out each day. */
 export type PlanShift = "MORNING" | "FULL_DAY";
 

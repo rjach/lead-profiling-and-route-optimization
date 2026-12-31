@@ -12,6 +12,7 @@ import { countOpenSearches, type SearchArea } from "@/lib/leads/search-tasks";
 
 import { isObjectId, toDay } from "../dates";
 import { fail, ok, type ActionResult } from "../result";
+import { toSaleView } from "./plan-logic";
 import type { LeadDetail, LeadSearchStatus, LeadSummary, LeadView, LeadVisit } from "../types";
 import { byPointsThenDistance, REMOVED_REP_NAME, summariseLeads, toLeadView } from "./mappers";
 import { loadOffice, loadWorkspace, NO_OFFICE } from "./workspaces";
@@ -69,6 +70,7 @@ async function loadVisits(workspaceId: string, leadId: string): Promise<LeadVisi
         date: toDay(day.date),
         start: stop.start,
         status: stop.status,
+        sale: toSaleView(stop.sale),
       })),
   );
 }
